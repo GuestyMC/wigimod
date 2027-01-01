@@ -1025,12 +1025,16 @@ def test_browser_logo_assets_and_drawing():
     draw_browser_logo(ctx, 128, 128, 256)
     surf.flush()
     arr = np.frombuffer(surf.get_data(), dtype=np.uint8).reshape(256, surf.get_stride() // 4, 4)
-    # The blue rounded tile and white e mark are both visible.
-    assert int(arr[128, 128, :3].max()) > 180
-    assert int(arr[50, 50, :3].max()) > 130
+    # Original #0078D7 mark on a transparent background.
+    opaque = arr[:, :, 3] > 200
+    assert int(opaque.sum()) > 10000
+    assert int(arr[:, :, 0][opaque].mean()) > 180  # R low-ish? ARGB32 memory order B,G,R,A
+    blueish = arr[:, :, 0][opaque].mean()
+    assert blueish > 150
+    assert arr[0, 0, 3] == 0  # transparent corner, no square tile background
     surf2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 128, 128)
     ctx2 = cairo.Context(surf2)
-    draw_browser_emblem(ctx2, 64, 64, 128)
+    draw_browser_emblem(ctx2, 64, 64, 128, ink=(1.0, 1.0, 1.0))
     surf2.flush()
     arr2 = np.frombuffer(surf2.get_data(), dtype=np.uint8).reshape(128, surf2.get_stride() // 4, 4)
     assert int(arr2[:, :, 3].max()) > 200

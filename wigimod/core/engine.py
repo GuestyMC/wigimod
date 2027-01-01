@@ -224,15 +224,17 @@ class Engine:
         self._tap_suppress_until = 0.0
         self.mirror_sources: dict[int, object] = {}
         self.dash_views: dict[int, object] = self._build_views(config, state)
-        self.page_idx = 0
-        self._browser_return_idx = self._start_page_index()
+        # Boot on the Start/home tile page rather than the leftmost Desktop
+        # mirror page, matching the Windows bridge and the START chip.
+        self.page_idx = self._start_page_index()
+        self._browser_return_idx = self.page_idx
         self.detail = None
         self._detail_stack: list = []
         self._detail_token = 0
         self._stop = threading.Event()
-        self._current_view = self.dash_views[0]
-        self._current_scene_id = self._dash_scene_id(0)
-        self._current_plan = self._dash_plan(0, transition=4)
+        self._current_view = self.dash_views[self.page_idx]
+        self._current_scene_id = self._dash_scene_id(self.page_idx)
+        self._current_plan = self._dash_plan(self.page_idx, transition=4)
         self._page_slide: _PageSlide | None = None
         self._turnstile: _Turnstile | None = None
         self.last_snapshot: bytes | None = None

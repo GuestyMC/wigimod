@@ -73,11 +73,14 @@ def test_gutter_taps_do_nothing():
 
 def test_main_mirror_page_via_swipe_and_status_page_dots():
     eng = make_engine(start=False)
-    # Desktop is always the leftmost page (index 0), so the dashboard opens there.
+    # Fresh engine boots on the Start/home page, not the leftmost Desktop page.
     assert eng.pages[0].id == "desktop"
-    assert eng._current_scene_id == "dash:desktop"
-    assert eng._current_plan.slot == 0
+    assert eng.page_idx == 1 and eng._current_scene_id == "dash:start"
+    assert eng._current_plan.slot == 2
     assert eng._start_page_index() == 1
+    inject(eng, "swipe_right", 600, 300, 0.5)
+    assert eng.page_idx == 0 and eng._current_scene_id == "dash:desktop"
+    assert eng._current_plan.slot == 0
     inject(eng, "swipe_left", 600, 300, 1.0)
     assert eng.page_idx == 1 and eng._current_scene_id == "dash:start"
     assert eng._current_plan.slot == 2
