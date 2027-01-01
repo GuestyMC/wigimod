@@ -522,7 +522,6 @@ class ThemePreview:
 
     def __init__(self, Gtk, theme: Theme, width: int = 360, height: int = 150):
         from .ui import text as T
-        from .ui.theme import ink_on_background
         self.Gtk = Gtk
         self.theme = theme
         self.T = T
@@ -535,6 +534,7 @@ class ThemePreview:
         T = self.T
         th = self.theme
         import math
+        from .ui.theme import ink_on_background
         r, g, b = hex_rgb(th.background_color)
         ctx.set_source_rgb(r, g, b)
         ctx.rectangle(0, 0, w, h); ctx.fill()
