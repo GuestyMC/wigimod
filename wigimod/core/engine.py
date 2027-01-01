@@ -287,7 +287,7 @@ class Engine:
         url = str(getattr(config, "browser_home", "") or "").strip()
         if url:
             url = normalise_url(url)
-        return BrowserView(url, config, state, 100000 + idx, self.browser_loader)
+        return BrowserView(url, config, state, 100000 + idx, self.browser_loader, exit_on_back=False)
 
     def _toggle_mirror(self, idx: int, active: bool) -> None:
         src = self.mirror_sources.get(idx)
@@ -573,7 +573,8 @@ class Engine:
         if self.detail is not None:
             self._detail_stack.append(self.detail)
         self._detail_token += 1
-        view = BrowserView(url, self.config, self.state, self._detail_token, self.browser_loader, tabs=tabs)
+        view = BrowserView(url, self.config, self.state, self._detail_token, self.browser_loader,
+                           tabs=tabs, exit_on_back=True)
         self.detail = view
         transition = self.config.transitions.get("open", 2)
         display_transition = 4 if animate else transition
@@ -639,6 +640,8 @@ class Engine:
     def _dispatch_detail_action(self, action: str | None) -> None:
         if action == "back":
             self._close_detail()
+        elif action == "home":
+            self._go_browser_home()
         elif action == "toggle_fps":
             self._toggle_fps()
         elif action == "refresh_content":
@@ -660,6 +663,12 @@ class Engine:
             self._open_url_async(action[len("open_url "):].strip())
         elif action and action.startswith("media_"):
             self._dispatch_media_action(action)
+
+    def _go_browser_home(self) -> None:
+        """Browser Home button returns to the WigiMod Start/home page."""
+        self._cancel_page_slide()
+        self._show_dashboard(self._start_page_index(), self.config.transitions.get("page_reverse", 1))
+        self._log_scene("browser_home", page="start")
 
     def _handle_event(self, ev: InputEvent, now: float) -> None:
         self._now = now
@@ -700,6 +709,8 @@ class Engine:
                 log.info("page tap browser at %.0f,%.0f action=%s", ev.x, ev.y, action)
                 if action == "back":
                     self._leave_browser_page()
+                elif action == "home":
+                    self._go_browser_home()
                 return
             view = self.dash_views[self.page_idx]
             status = view.status_hit(ev.x, ev.y, len(self.pages))
@@ -972,9 +983,12 @@ class Engine:
                 act = browser_page.take_action()
             except Exception:
                 act = None
-            if act == "back":
+            if act in ("back", "home"):
                 self._tap_suppress_until = max(self._tap_suppress_until, now + 0.22)
-                self._leave_browser_page()
+                if act == "home":
+                    self._go_browser_home()
+                else:
+                    self._leave_browser_page()
         if (self.editor is None and not self._mirror_touch and not self._ed_down
                 and self._ed_pending_up is None and now >= self._ed_suppress_until):
             for ev in self.recognizer.tick(now):

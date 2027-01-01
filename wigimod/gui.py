@@ -1296,11 +1296,11 @@ class ControlPanel:
         hint = Gtk.Label(label="browser page/tab, browser tile and rss stories open the on-device windows 8.1 internet explorer view", xalign=0)
         hint.add_css_class("hint")
         box.append(hint)
-        row = self._row(box, "home page")
+        row = self._row(box, "startup page")
         self.ent_home = Gtk.Entry()
         self.ent_home.set_placeholder_text("https://duckduckgo.com/")
         self.ent_home.set_hexpand(True)
-        self.ent_home.set_tooltip_text("home button URL in the on-device browser; leave empty for a blank new-tab page")
+        self.ent_home.set_tooltip_text("page loaded when the browser page or tile opens; leave empty for a blank new-tab page; the in-browser home button returns to the wigimod start screen")
         self.ent_home.connect("changed", lambda *_: self._mark_dirty())
         row.append(self.ent_home)
         row = self._row(box, "quick set")
@@ -1312,7 +1312,7 @@ class ControlPanel:
         b_blank.add_css_class("seg")
         b_blank.connect("clicked", lambda *_: self._set_browser_home(""))
         row.append(b_blank)
-        hint = Gtk.Label(label="home opens a blank typing page when empty; typing non-URLs searches duckduckgo", xalign=0)
+        hint = Gtk.Label(label="startup page opens blank with the keyboard when empty; typing non-URLs searches duckduckgo; browser home goes to the wigimod start screen", xalign=0)
         hint.add_css_class("hint")
         box.append(hint)
 
@@ -1332,10 +1332,10 @@ class ControlPanel:
         helpbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         helpbox.add_css_class("helpbox")
         for line in (
-            "browser page/tab: appears in the device pivot as browser; back at history start returns to the previous page",
-            "browser tile: opens the home page above (or a blank new-tab keyboard page when empty)",
-            "back / forward: real per-tab history; back at the start leaves the browser view",
-            "home: opens the home page above, or a blank new-tab typing page with the keyboard",
+            "browser page/tab: appears in the device pivot as browser; history and tabs are kept while switching pages",
+            "browser tile: opens the startup page above (or a blank new-tab keyboard page when empty)",
+            "back / forward: real per-tab browser history; buttons are disabled at the ends of history",
+            "home: exits the browser and returns to the wigimod start screen",
             "keyboard: tap the address bar for the on-screen qwerty + 123 keyboard, then GO",
             "rss stories: tapping a story opens it with up to six sibling stories as tabs",
             "reading: drag to scroll with inertia or swipe up/down; swipe right goes back",

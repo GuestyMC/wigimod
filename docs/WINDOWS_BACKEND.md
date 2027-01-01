@@ -96,11 +96,12 @@ engine process, unsubscribe sensors and stop monitoring HWiNFO items.
   `%LOCALAPPDATA%\WigiMod\cache\pages`. The layout includes a dedicated
   **Browser** page/tab (`kind: "browser"`, listed in the device pivot as
   `browser` next to start/world/desktop) plus a **Browser** tile on Start;
-  both open the on-device IE view at `browser.home` (blank opens the new-tab
-  keyboard; an optional per-tile `options.url` overrides it), and News story
-  taps open the same view with sibling tabs. The on-device IE view has
-  full per-tab Back/Forward/Home/history/tabs/keyboard support (tap/keyboard
-  input comes from Widget clicks; page scroll uses SwipeUp/SwipeDown).
+  both open the on-device IE view at the startup `browser.home` (blank opens
+  the new-tab keyboard; an optional per-tile `options.url` overrides it), and
+  News story taps open the same view with sibling tabs. The on-device IE view
+  has full per-tab browser Back/Forward history (disabled at the history
+  ends), Home returns to the WigiMod Start screen, and tabs/keyboard support
+  works from Widget clicks; page scroll uses SwipeUp/SwipeDown.
 
 - **Fonts/themes:** `load_fonts()` registers bundled Selawik faces process-wide
   with GDI `AddFontResourceExW(FR_PRIVATE)`; Cairo's Win32 backend resolves

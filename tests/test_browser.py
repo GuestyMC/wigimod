@@ -128,15 +128,15 @@ def test_browser_view_loading_ready_scroll_and_chrome():
     arr = _pixels(surf)
     bot_px = arr[view._content.y + 20, view._content.x + 400]
     assert int(bot_px[0]) > 180 and int(bot_px[1]) > 180 and int(bot_px[2]) > 180
-    # Back button and swipe-right gesture produce a back action.
+    # Back/Forward are disabled at the start of history (like a real browser).
     bx, by = view._back_rect.x + 20, view._back_rect.y + 20
-    assert view.handle_tap(bx, by, None) == "back"
+    assert view.handle_tap(bx, by, None) is None
     view.on_sample(TouchSample("down", bx, by, 3.0), 3.0)
     view.on_sample(TouchSample("up", bx, by, 3.1), 3.1)
-    assert view.take_action() == "back"
+    assert view.take_action() is None
     view.on_sample(TouchSample("down", c.x + 100, c.y + 200, 4.0), 4.0)
     view.on_sample(TouchSample("up", c.x + 220, c.y + 202, 4.15), 4.15)
-    assert view.take_action() == "back"
+    assert view.take_action() is None
     # Refresh control reloads with force=True.
     before = len(loader.requests)
     rx, ry = view._refresh_btn_rect.x + 20, view._refresh_btn_rect.y + 20
@@ -376,7 +376,7 @@ def test_browser_topbar_touch_tolerates_zero_coordinates_on_lift():
     load_fonts()
     cfg = load_config(MAIN)
     loader = FakeLoader()
-    view = BrowserView("https://example.com/a", cfg, _state(cfg), 5, loader)
+    view = BrowserView("https://example.com/a", cfg, _state(cfg), 5, loader, exit_on_back=True)
     # Back button: press/drag/flick with a lift report at (0, 0).
     bx, by = view._back_rect.x + 24, view._back_rect.y + 20
     view.on_sample(TouchSample("down", bx, by, 1.0), 1.0)
@@ -413,7 +413,7 @@ def test_browser_app_bar_hits_reach_panel_edges():
     v2.on_sample(TouchSample("up", rx, ry, 1.05), 1.05)
     assert len(loader.requests) == before + 1 and loader.requests[-1][1] is True
     # Extreme bottom-left corner triggers Back.
-    v3 = BrowserView("https://example.com/a", cfg, st, 8, loader)
+    v3 = BrowserView("https://example.com/a", cfg, st, 8, loader, exit_on_back=True)
     bx, by = v3.rect.x, v3.rect.bottom - 1
     v3.on_sample(TouchSample("down", bx, by, 1.0), 1.0)
     v3.on_sample(TouchSample("up", bx, by, 1.05), 1.05)
@@ -786,24 +786,26 @@ def test_browser_back_forward_history_and_home_button():
     view._navigate_to("https://example.com/d")
     assert view._tabs[0]["history"] == [a, "https://example.com/d"]
     assert not view._can_forward()
-    # Home navigates to the configured home URL and is itself history.
+    # Home emits the Start-screen action without mutating this tab's history.
     _raw_tap(view, view._home_btn_rect.x + 20, view._home_btn_rect.y + 20, 4.0)
-    assert view.url == cfg.browser_home
-    assert view._tabs[0]["history"][-2:] == ["https://example.com/d", cfg.browser_home]
-    _raw_tap(view, view._back_rect.x + 20, view._back_rect.y + 20, 5.0)
+    assert view.take_action() == "home"
     assert view.url == "https://example.com/d"
-    # Back at the start of history leaves the browser view.
+    assert view._tabs[0]["history"] == [a, "https://example.com/d"]
+    # Back at the start of history is disabled on a browser page; swipe-right too.
     view2 = BrowserView(a, cfg, st, 32, loader)
     bx, by = view2._back_rect.x + 20, view2._back_rect.y + 20
-    assert view2.handle_tap(bx, by, st) == "back"
-    # Swipe-right uses in-tab history first, then leaves.
+    assert view2.handle_tap(bx, by, st) is None
+    # Swipe-right steps through in-tab history first, then no-ops at the start.
     view2._navigate_to(b)
     view2.on_sample(TouchSample("down", view2._content.x + 100, view2._content.y + 200, 6.0), 6.0)
     view2.on_sample(TouchSample("up", view2._content.x + 240, view2._content.y + 200, 6.15), 6.15)
     assert view2.url == a and view2.take_action() is None
     view2.on_sample(TouchSample("down", view2._content.x + 100, view2._content.y + 200, 7.0), 7.0)
     view2.on_sample(TouchSample("up", view2._content.x + 240, view2._content.y + 200, 7.15), 7.15)
-    assert view2.take_action() == "back"
+    assert view2.take_action() is None and view2.url == a
+    # Detail browser instances still close back to their caller at history start.
+    view3 = BrowserView(a, cfg, st, 34, loader, exit_on_back=True)
+    assert view3.handle_tap(bx, by, st) == "back"
 
 
 def test_browser_home_blank_option_and_per_tab_history(tmp_path):
@@ -837,16 +839,19 @@ def test_browser_home_blank_option_and_per_tab_history(tmp_path):
     assert view.url == b and view._can_forward()
     _raw_tap(view, view._forward_rect.x + 20, view._forward_rect.y + 20, 3.0)
     assert view.url == "https://example.com/two-b"
-    # Home with an empty home setting opens a blank new-tab page with keyboard.
+    # Home emits the Start-screen action and leaves history untouched.
     _raw_tap(view, view._home_btn_rect.x + 20, view._home_btn_rect.y + 20, 4.0)
-    assert view.url == "" and view._state.status == "idle" and view._keyboard_open
-    assert view._tabs[1]["history"][-1] == ""
-    # Close the on-screen keyboard with its X, then Back returns to the page.
-    hk = view._hide_kbd_rect
-    view.handle_tap(hk.x + hk.w / 2, hk.y + hk.h / 2, st)
-    assert not view._keyboard_open
-    _raw_tap(view, view._back_rect.x + 20, view._back_rect.y + 20, 5.0)
-    assert view.url == "https://example.com/two-b" and not view._keyboard_open
+    assert view.take_action() == "home"
+    assert view.url == "https://example.com/two-b"
+    assert view._tabs[1]["history"][-1] == "https://example.com/two-b"
+    # Blank browser startup opens a new-tab page with the keyboard.
+    before_requests = len(loader.requests)
+    blank = BrowserView("", cfg, st, 35, loader)
+    assert blank.url == "" and blank._state.status == "idle" and blank._keyboard_open
+    assert len(loader.requests) == before_requests
+    hk = blank._hide_kbd_rect
+    blank.handle_tap(hk.x + hk.w / 2, hk.y + hk.h / 2, st)
+    assert not blank._keyboard_open
 
 
 def test_mirror_host_cursor_overlay_updates_without_new_frames():
@@ -1081,9 +1086,12 @@ def test_browser_page_appears_as_device_tab_and_opens_browser():
     eng.input._offer(TouchSample("up", content.x + 80, content.y + 160, 2.05))
     eng._drain_input(2.05)
     assert browser_page._press is None
-    # Back at the start of browser history returns to the page we came from.
+    # Back at the start of history is disabled; Home returns to Start.
     bx, by = browser_page._back_rect.x + 20, browser_page._back_rect.y + 20
     eng._handle_event(InputEvent("tap", bx, by, 0, 0), 3.0)
+    assert eng.page_idx == browser_idx and eng._current_scene_id == "dash:browser"
+    hx, hy = browser_page._home_btn_rect.x + 20, browser_page._home_btn_rect.y + 20
+    eng._handle_event(InputEvent("tap", hx, hy, 0, 0), 3.5)
     assert eng.page_idx == start_idx and eng._current_scene_id == "dash:start"
 
 
@@ -1110,6 +1118,9 @@ def test_browser_page_back_keyboard_and_page_reload(tmp_path):
     assert eng.page_idx == browser_idx and not bv._keyboard_open
     bx, by = bv._back_rect.x + 20, bv._back_rect.y + 20
     eng._handle_event(InputEvent("tap", bx, by, 0, 0), 1.4)
+    assert eng.page_idx == browser_idx
+    hx, hy = bv._home_btn_rect.x + 20, bv._home_btn_rect.y + 20
+    eng._handle_event(InputEvent("tap", hx, hy, 0, 0), 1.8)
     assert eng.page_idx == start_idx and eng._current_scene_id == "dash:start"
     # Live config reload rebuilds browser pages and picks up browser.home.
     eng._show_dashboard(browser_idx, 4)
@@ -1119,3 +1130,74 @@ def test_browser_page_back_keyboard_and_page_reload(tmp_path):
     eng._check_config_reload(6.0)
     new_bv = eng.dash_views[browser_idx]
     assert isinstance(new_bv, BrowserView) and new_bv.url == "https://example.com/live"
+
+
+def test_browser_page_actual_history_back_forward_and_home_to_start():
+    load_fonts()
+    cfg = load_config(MAIN)
+    st = _state(cfg)
+    start_idx = next(i for i, pg in enumerate(cfg.pages) if pg.id == "start")
+    browser_idx = next(i for i, pg in enumerate(cfg.pages) if pg.id == "browser")
+    loader = FakeLoader()
+    eng = Engine(cfg, st, VirtualDisplay(), NullInput(), browser_loader=loader)
+    eng._show_dashboard(start_idx, 4)
+    eng._show_dashboard(browser_idx, 4)
+    bv = eng.dash_views[browser_idx]
+    assert isinstance(bv, BrowserView)
+    home = cfg.browser_home
+    a = "https://example.com/a"
+    b = "https://example.com/b"
+    bv._navigate_to(a)
+    bv._navigate_to(b)
+    assert bv._tabs[0]["history"] == [home, a, b]
+
+    def raw(x, y, t):
+        eng.input._offer(TouchSample("down", x, y, t)); eng._drain_input(t)
+        eng.input._offer(TouchSample("up", x, y, t + 0.05)); eng._drain_input(t + 0.05)
+        eng._drain_input(t + 0.20)
+
+    bx, by = bv._back_rect.x + 20, bv._back_rect.y + 20
+    fx, fy = bv._forward_rect.x + 20, bv._forward_rect.y + 20
+    raw(bx, by, 1.0)
+    assert bv.url == a and bv._can_back() and bv._can_forward()
+    raw(bx, by, 2.0)
+    assert bv.url == home and not bv._can_back() and bv._can_forward()
+    raw(bx, by, 3.0)  # disabled at history start: stays on the page
+    assert bv.url == home and eng.page_idx == browser_idx
+    raw(fx, fy, 4.0)
+    assert bv.url == a and bv._can_back() and bv._can_forward()
+    raw(fx, fy, 5.0)
+    assert bv.url == b and bv._can_back() and not bv._can_forward()
+    raw(fx, fy, 6.0)  # disabled at history end
+    assert bv.url == b
+    # Going back then navigating truncates the forward branch.
+    raw(bx, by, 7.0)
+    assert bv.url == a and bv._can_forward()
+    bv._navigate_to("https://example.com/c")
+    assert bv.url == "https://example.com/c"
+    assert bv._tabs[0]["history"] == [home, a, "https://example.com/c"]
+    assert not bv._can_forward()
+    # Home returns to the Start page and preserves the browser history for next time.
+    hx, hy = bv._home_btn_rect.x + 20, bv._home_btn_rect.y + 20
+    raw(hx, hy, 8.0)
+    assert eng.page_idx == start_idx and eng._current_scene_id == "dash:start"
+    assert bv.url == "https://example.com/c" and bv._tabs[0]["history"] == [home, a, "https://example.com/c"]
+    eng._show_dashboard(browser_idx, 4)
+    assert eng._current_view is bv and bv.url == "https://example.com/c"
+
+
+def test_browser_detail_home_returns_to_start_page():
+    load_fonts()
+    cfg = load_config(MAIN)
+    st = _state(cfg)
+    start_idx = next(i for i, pg in enumerate(cfg.pages) if pg.id == "start")
+    loader = FakeLoader()
+    eng = Engine(cfg, st, VirtualDisplay(), NullInput(), browser_loader=loader)
+    eng._show_dashboard(start_idx, 4)
+    eng._open_browser("https://example.com/story")
+    view = eng.detail
+    assert isinstance(view, BrowserView)
+    hx, hy = view._home_btn_rect.x + 20, view._home_btn_rect.y + 20
+    eng._handle_event(InputEvent("tap", hx, hy, 0, 0), 1.0)
+    assert eng.detail is None and eng.page_idx == start_idx
+    assert eng._current_scene_id == "dash:start"

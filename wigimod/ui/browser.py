@@ -83,11 +83,12 @@ class BrowserView:
     tile_type = "browser"
 
     def __init__(self, url: str, config, state, token: int, loader: PageLoader | None = None,
-                 tabs: list[dict] | None = None) -> None:
+                 tabs: list[dict] | None = None, exit_on_back: bool = False) -> None:
         self.config = config
         self.state = state
         self.token = token
         self.loader = loader
+        self.exit_on_back = bool(exit_on_back)
         self.accent = hex_rgb(str(getattr(config, "accent", "#0050EF") or "#0050EF"))
         self.key = f"browser:{token}"
         inset = int(config.active_inset)
@@ -286,38 +287,6 @@ class BrowserView:
             self._close_keyboard()
             self._request(force=False)
         return True
-
-    def _go_home(self) -> None:
-        home = str(getattr(self.config, "browser_home", "") or "").strip()
-        self._tabs_open = False
-        self._close_keyboard()
-        if home:
-            url = self._normalise_url(home)
-            if url:
-                self._navigate_to(url)
-                return
-        # Empty home option: blank new-tab start page in this tab.
-        if not (0 <= self._active_tab < len(self._tabs)):
-            self._tabs.append({"url": "", "title": "new tab", "history": [""], "hist_idx": 0})
-            self._active_tab = len(self._tabs) - 1
-        tab = self._tabs[self._active_tab]
-        hist = list(tab.get("history") or [tab.get("url") or ""])
-        idx = max(0, min(len(hist) - 1, int(tab.get("hist_idx", len(hist) - 1))))
-        hist = hist[:idx + 1]
-        if hist and hist[-1] != "":
-            hist.append("")
-        tab["history"] = hist
-        tab["hist_idx"] = len(hist) - 1
-        tab["url"] = ""
-        tab["title"] = "new tab"
-        self.url = ""
-        self._surface = None
-        self._img_w = self._img_h = 0
-        self._max_scroll = 0.0
-        self._scroll = self._target = self._velocity = 0.0
-        self._state = PageSnapshot("", "idle")
-        self._request_id = 0
-        self._open_keyboard(fresh=True)
 
     def _select_tab(self, idx: int) -> None:
         if idx < 0 or idx >= len(self._tabs):
@@ -775,7 +744,10 @@ class BrowserView:
         fill_rect(ctx, b.x, b.y, b.w, b.h, APPBAR_BG)
         fill_rect(ctx, b.x, b.y, b.w, 1, APPBAR_LINE)
         cy = b.y + b.h / 2.0
-        self._circle_icon(ctx, b.x + 34, cy, 17, "back", pressed=self._pressed_action == "back")
+        back_active = self.exit_on_back or self._tabs_open or self._can_back()
+        self._circle_icon(ctx, b.x + 34, cy, 17, "back",
+                          pressed=self._pressed_action == "back",
+                          alpha=0.94 if back_active else 0.30)
         self._circle_icon(ctx, b.x + 88, cy, 17, "forward",
                           pressed=self._pressed_action == "forward",
                           alpha=0.94 if self._can_forward() else 0.30)
@@ -1173,14 +1145,17 @@ class BrowserView:
         if self._can_back():
             self._history_step(-1)
             return None
-        return "back"
+        return "back" if self.exit_on_back else None
 
     def _forward_action(self) -> None:
         if self._can_forward():
             self._history_step(1)
 
     def _home_action(self) -> None:
-        self._go_home()
+        # Home exits the browser view and returns to the WigiMod Start screen.
+        self._tabs_open = False
+        self._close_keyboard()
+        self._pending_action = "home"
 
     def _start_press(self, x: float, y: float, now: float) -> None:
         target = self._target_at(x, y)
@@ -1356,8 +1331,9 @@ class BrowserView:
             self._forward_action()
             return None
         if target == "home":
-            self._home_action()
-            return None
+            self._tabs_open = False
+            self._close_keyboard()
+            return "home"
         if target == "tabs":
             self._keyboard_open = False
             self._tabs_open = not self._tabs_open
