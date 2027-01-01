@@ -8,6 +8,8 @@ Flat WP-authentic tiles in bundled **Selawik** on an 8×4 Metro grid, a Windows 
 
 ![WigiMod dashboard](artifacts/wigimod-dashboard.png)
 
+![WigiMod Start page with the on-device Browser tile](artifacts/wigidash-start.png)
+
 ## Phase 2: customization + Metro fidelity + extra-monitor touchscreen
 
 - **Customize mode, no JSON hand-editing.** Long-press any tile (~0.55 s) or tap the status-strip **EDIT** button. Tiles shrink to 90% and show compact flat corner controls: **×** unpin, **diagonal arrows** cycle sizes (1×1, 2×2, 3×2/4×2 wide, plus 1×2 tall), the **colour dot** opens the 20-colour Windows Phone accent palette, and option tiles (Weather, News, Clock) show a **sliders glyph** for location/units/feed/12–24h selection. Drag a tile to rearrange it; collisions displace the other tile to the nearest free slot (or the move is rejected with a toast). **+ ADD** opens the gallery of built-ins (including Browser, Weather and News feed), unpinned tiles and individual sensor tiles. **THEME** toggles the black/white background. **DONE** validates and atomically saves back to the same JSON file.
