@@ -975,11 +975,11 @@ def _draw_browser_face(ctx, tile, ink, state, now, alt):
                             ink_alpha=alpha, orbit_alpha=0.58 * alpha)
 
     if small:
-        emblem(x + w * 0.48, g["big_baseline"] - 14.0, 80.0)
+        emblem(x + w * 0.48, g["big_baseline"] - 10.0, 46.0)
         return
 
     if v == "wide":
-        emblem(x + 58.0, g["big_baseline"] - 10.0, 138.0)
+        emblem(x + 48.0, g["big_baseline"] - 14.0, 84.0)
         rx = x + max(w * 0.32, 126.0)
         rw = x + w - rx
         headline = "internet explorer" if alt else home
@@ -993,7 +993,7 @@ def _draw_browser_face(ctx, tile, ink, state, now, alt):
         fit_line("tap to open", rw, alpha=0.78, baseline=g["sec1"] + 4.0, lx=rx)
         return
 
-    emblem(x + 52.0, g["big_baseline"] - 8.0, 112.0)
+    emblem(x + 46.0, g["big_baseline"] - 16.0, 70.0)
     fit_line(home if not alt else "internet explorer", w, alpha=0.86)
     fit_line("tap to open", w, alpha=0.74, baseline=g["sec2"])
 
