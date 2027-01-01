@@ -1,5 +1,5 @@
 PY ?= .venv/bin/python
-CONFIG ?= config/dashboard.json
+CONFIG ?= $(if $(wildcard config/dashboard.json),config/dashboard.json,config/dashboard.default.json)
 
 .PHONY: venv test doctor run preview proof install-service clean-artifacts mirror-capture
 

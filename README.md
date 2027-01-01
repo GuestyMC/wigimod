@@ -6,9 +6,7 @@
 
 Flat WP-authentic tiles in bundled **Selawik** on an 8×4 Metro grid, a Windows Phone status strip, staggered live-tile flips, an on-device customize mode with a tile gallery, **MET Norway weather** and **RSS/Atom news tiles**, a **Browser tile on the Start page** that opens the **on-device Windows 8 Internet Explorer view** (real per-tab back/forward history and a configurable home page; RSS stories open in the same browser as tabs), 12-hour clock support, single-accent and colorful themes, validated data-only **community themes**, and a Windows 8-styled **extra virtual monitor page with touchscreen/pointer input** — all driven by a locked 60 fps renderer and a decoupled USB transport that sends only changed row bands, capped at 30 pushes per second. Open source under the **MIT License**. Ships with a GTK4 control panel and RPM on Linux, and a self-contained Windows installer that adds a 5×4 WigiDash Manager widget plus a Win32 control panel.
 
-![WigiMod dashboard](artifacts/wigimod-dashboard.png)
-
-![WigiMod Start page with the on-device Browser tile](artifacts/wigidash-start.png)
+![WigiMod Start page with the on-device Browser tile](docs/images/start.png)
 
 ## Phase 2: customization + Metro fidelity + extra-monitor touchscreen
 
@@ -21,19 +19,10 @@ Flat WP-authentic tiles in bundled **Selawik** on an 8×4 Metro grid, a Windows 
 - **More to customize.** `render.live_flip` toggles tile flip faces; Weather tiles can pick location and metric/imperial units; RSS tiles can pick any configured feed; Clock tiles can choose 12/24-hour; Browser tiles open `browser.home` (or `options.url`) and can be added, resized or recolored like any tile; all editable on-device through the **options (sliders)** corner control or in the GTK4 **WigiMod Control Panel**, which also edits service state, autostart, theme, FPS chip, brightness, extra-monitor FPS, weather location/coordinates/units, feed list, browser home/cache and refresh intervals.
 - **Themes, 12-hour clock and colorful mode.** `theme.background` accepts `"black"`, `"white"` or any `#RRGGBB`; `theme.accent` picks one shared accent, or `theme.tiles: "colorful"` gives adjacent tiles distinct Windows Phone accents (white ink throughout) while per-tile `options.accent` overrides still win. `clock.hour12: true` switches the status-strip clock, clock tiles/details and weather hourly labels to 12-hour lowercase am/pm; it is editable in the control panel and in the on-device THEME modal. **Community themes** (`THEMES.md`) are data-only folders/zips with `theme.json` plus PNG/JPEG/SVG wallpaper/glyphs; import validates types, paths, symlinks, SVG safety, sizes and unreferenced files, then writes the resolved theme block into `dashboard.json` and applies live without a service restart. The control panel **themes** page previews, imports, exports, duplicates, deletes and applies themes.
 
-| Customize mode | Accent palette |
-|---|---|
-| ![Customize mode](artifacts/wigimod-editor.png) | ![Accent palette](artifacts/wigimod-palette.png) |
-
-| Add-tile gallery | White theme |
-|---|---|
-| ![Gallery](artifacts/wigimod-gallery.png) | ![White theme](artifacts/wigimod-white-theme.png) |
 
 ## Proof run
 
-- **Video (direct frame capture, 1024×600 @ 60 fps, 22.0 s, 1320 frames):** [`artifacts/wigimod-60fps.mp4`](artifacts/wigimod-60fps.mp4)
-- **Metrics:** [`artifacts/wigimod-60fps.json`](artifacts/wigimod-60fps.json) · **Proof log:** [`artifacts/wigimod-proof.log`](artifacts/wigimod-proof.log) · **Live service log:** [`artifacts/wigimod.log`](artifacts/wigimod.log)
-- **Stills:** [dashboard](artifacts/wigimod-dashboard.png) · [CPU detail](artifacts/wigimod-detail-cpu.png) · [media detail](artifacts/wigimod-detail-media.png) · [clock detail](artifacts/wigimod-detail-clock.png) · [customize mode](artifacts/wigimod-editor.png) · [accent palette](artifacts/wigimod-palette.png) · [gallery](artifacts/wigimod-gallery.png) · [white theme](artifacts/wigimod-white-theme.png) · [mirror permission placeholder](artifacts/wigimod-mirror.png)
+- **Local captures/metrics/logs:** the proof video, metrics JSON, logs, details and form captures are written under `artifacts/` by the commands below and are ignored by git; the table records the measured proof run.
 
 | Measurement (recording window 25–47 s) | Result |
 |---|---|
@@ -61,10 +50,6 @@ The proof clip was recorded while other heavy jobs were running on the same mach
 - **Details.** Tap any tile to open a full-bleed detail view in that tile's accent colour (large ring/analog clock, stats, history graph, sensor readout, or media transport controls). Tap **BACK** or swipe right anywhere to return. Detail layouts use the same ink/accent palette as the tile, including light accents where ink is black.
 - **Extra monitor page.** Full-bleed 1016×592 virtual monitor; see above. `mirror.fps` defaults to 30. `mirror.source` defaults to `"portal"`; `"none"` keeps the placeholder without starting a portal session. The capture worker runs damage-driven without `videorate`/keepalive buffering.
 - **Pages.** Layout lives in JSON; the three default pages are **Desktop (leftmost, index 0) → Start (index 1) → World (index 2)**; swiping left/right cycles them with a hardware wipe and tapping the centre dots advances. `config/dashboard-2page.example.json` shows two tile pages.
-
-| CPU detail | Media detail |
-|---|---|
-| ![CPU detail](artifacts/wigimod-detail-cpu.png) | ![Media detail](artifacts/wigimod-detail-media.png) |
 
 ## Architecture
 
@@ -122,7 +107,7 @@ The WigiDash link sustains about **15 MB/s**; one 1016×592 RGB565 frame is 1.2 
 
 ## Layout JSON
 
-The canvas is 1024×600 (active framebuffer 1016×592, inset 4 px). Layout follows the **Metro 8-column grid**: 8×4 cells of **112×104** with **8 px gutters**, **36 px** left/right margins, **128 px** top margin (under the 30 px status strip and pivot band) and a **32 px** bottom margin; content area `Rect(36, 128, 952, 440)`. Tiles share **14 px internal padding**, a shared big-number baseline per row, one small flat white glyph top-right and secondary/tile-name text of at least 16 px. `config/dashboard.json`:
+The canvas is 1024×600 (active framebuffer 1016×592, inset 4 px). Layout follows the **Metro 8-column grid**: 8×4 cells of **112×104** with **8 px gutters**, **36 px** left/right margins, **128 px** top margin (under the 30 px status strip and pivot band) and a **32 px** bottom margin; content area `Rect(36, 128, 952, 440)`. Tiles share **14 px internal padding**, a shared big-number baseline per row, one small flat white glyph top-right and secondary/tile-name text of at least 16 px. The tracked template is `config/dashboard.default.json`; copy it to local `config/dashboard.json` (ignored by git) to customize, as shown in the abridged example:
 
 ```json
 {
@@ -208,6 +193,7 @@ python3 -m venv --system-site-packages .venv
 ./scripts/install_udev.sh          # installs contrib/70-wigidash.rules via sudo
 
 .venv/bin/python -m wigimod doctor
+cp config/dashboard.default.json config/dashboard.json                # local, ignored by git
 .venv/bin/python -m wigimod preview -o artifacts/preview.png      # no hardware needed
 .venv/bin/python -m wigimod run -c config/dashboard.json --log-file artifacts/wigimod.log
 ```
@@ -260,6 +246,8 @@ The normal WigiMod mark is a flat Cobalt rounded-square tile with a crisp white 
 | PNG 64 px | [`assets/logo-64.png`](assets/logo-64.png) | — |
 
 The icon source is [`assets/icon.svg`](assets/icon.svg) (and [`packaging/wigimod.svg`](packaging/wigimod.svg) for the desktop entry). No Microsoft Segoe UI font files are included or redistributed; all UI text uses the bundled open-source Selawik family.
+
+`.gitignore` excludes virtual environments, Python/tool caches, build outputs, logs, generated `artifacts/`, and local configuration (`config/dashboard.json`, `.env*`, local override files). Tracked config is the sanitized template `config/dashboard.default.json`.
 
 ## Relationship to the ElmorLabs WigiDash Linux package
 

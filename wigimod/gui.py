@@ -78,6 +78,7 @@ def _service_info() -> dict:
     cfgp = Path(info["config"])
     if not cfgp.exists():
         for cand in (ROOT / "config" / "dashboard.json",
+                     ROOT / "config" / "dashboard.default.json",
                      Path("/usr/lib/wigimod/config/dashboard.json"),
                      Path("/usr/share/wigimod/dashboard.json")):
             if cand.exists():

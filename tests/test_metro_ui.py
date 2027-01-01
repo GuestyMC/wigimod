@@ -16,7 +16,7 @@ from wigimod.ui.faces import draw_tile_face
 from wigimod.ui.text import load_fonts
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 
 
 def _ctx():

@@ -9,7 +9,10 @@ mkdir -p "$STAGE/SOURCES" "$STAGE/BUILD" "$STAGE/RPMS" "$STAGE/SRPMS" "$STAGE/BU
 # Stage only installation payload files.
 STAGEROOT="$STAGE/stage/wigimod-$VERSION"
 mkdir -p "$STAGEROOT"
-cp -a wigimod assets config themes THEMES.md README.md LICENSE THIRD_PARTY_NOTICES.md "$STAGEROOT/"
+cp -a wigimod assets themes THEMES.md README.md LICENSE THIRD_PARTY_NOTICES.md "$STAGEROOT/"
+mkdir -p "$STAGEROOT/config"
+cp -a config/dashboard-2page.example.json config/dashboard.default.json "$STAGEROOT/config/"
+cp config/dashboard.default.json "$STAGEROOT/config/dashboard.json"
 mkdir -p "$STAGEROOT/contrib" "$STAGEROOT/packaging"
 cp -a contrib/gnome-extension "$STAGEROOT/contrib/"
 cp -a contrib/xdg-desktop-portal-1.21.1-virtual-touch.patch "$STAGEROOT/contrib/"

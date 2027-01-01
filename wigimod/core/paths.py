@@ -83,6 +83,7 @@ def ensure_default_config(path: Path | None = None) -> Path:
     if p.exists():
         return p
     for cand in (package_root() / "config" / "dashboard.json",
+                 package_root() / "config" / "dashboard.default.json",
                  Path("/usr/lib/wigimod/config/dashboard.json")):
         if cand.exists():
             p.parent.mkdir(parents=True, exist_ok=True)

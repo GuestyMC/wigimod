@@ -13,7 +13,7 @@ import time
 
 from .core.engine import Engine, NullInput
 from .core.geometry import load_config
-from .core.paths import cache_dir, default_config_path, is_windows
+from .core.paths import cache_dir, ensure_default_config, is_windows
 from .core.state import DashboardState
 from .platforms.content import ContentService
 from .platforms.media import MediaService
@@ -25,7 +25,7 @@ log = logging.getLogger("wigimod")
 
 
 def _default_config_path() -> Path:
-    return default_config_path()
+    return ensure_default_config()
 
 
 def _setup_logging(log_file: str | None, verbose: bool = False) -> None:
@@ -373,12 +373,11 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_themes(args) -> int:
-    from .core.paths import default_config_path
     from .core.themes import ThemeError, ThemeManager
     mgr = ThemeManager()
     action = getattr(args, "theme_action", None) or "list"
     targs = list(getattr(args, "theme_args", None) or [])
-    cfg = Path(args.config).expanduser() if getattr(args, "config", None) else default_config_path()
+    cfg = Path(args.config).expanduser() if getattr(args, "config", None) else _default_config_path()
     try:
         if action == "list":
             for t in mgr.list_themes():

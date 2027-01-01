@@ -25,5 +25,5 @@ DLL="$ROOT/packaging/windows/WigiModWidget/bin/Release/net472/7d2e2b7e-6f6e-4d1e
 cp -f "$DLL" "$STAGE/7d2e2b7e-6f6e-4d1e-9f2a-3a6c1f0b9a11.dll"
 [ -f "$ROOT/packaging/windows/stage/preview_5x4.png" ] && cp -f "$ROOT/packaging/windows/stage/preview_5x4.png" "$STAGE/preview_5x4.png" || true
 cp -f "$ROOT/packaging/windows/stage/thumb.png" "$STAGE/thumb.png" 2>/dev/null || true
-cp -f "$ROOT/config/dashboard.json" "$STAGE/default-dashboard.json"
+cp -f "$ROOT/config/dashboard.default.json" "$STAGE/default-dashboard.json"
 echo "==> widget staged at $STAGE"

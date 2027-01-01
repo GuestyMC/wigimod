@@ -1,19 +1,50 @@
+# Virtual environments
 .venv/
+venv/
+env/
+
+# Python / tool caches
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 *.egg-info/
+.eggs/
+
+# Build outputs
 build/
 dist/
 packaging/rpmbuild/
-# transient test outputs; deliverable proof files live in artifacts/
-artifacts/*.tmp
-artifacts/devtest*
-artifacts/preview-test.png
-/tmp/
 packaging/windows/.cache/
 packaging/windows/stage/*
 !packaging/windows/stage/README-Windows.txt
 packaging/windows/**/bin/
 packaging/windows/**/obj/
+*.o
+*.so
+
+# Logs and runtime artifacts (proof captures, previews, metrics)
+*.log
+logs/
+artifacts/
+*.tmp
+
+# Local configuration and secrets
+config/dashboard.json
+config/dashboard.local.json
+config/*.local.*
+.env
+.env.*
+*.pem
+*.key
+*.p12
+screencast.json
+
+# Local scratch
+/tmp/
+.idea/
+.vscode/

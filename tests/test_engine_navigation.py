@@ -12,7 +12,7 @@ from wigimod.ui.details import create_detail
 from wigimod.ui.text import load_fonts
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 TWO = ROOT / "config" / "dashboard-2page.example.json"
 CPU_C = (152, 236)
 GPU_C = (392, 236)

@@ -27,7 +27,7 @@ def test_grid_matches_physical_canvas_with_status_strip():
 
 
 def test_main_config_layout():
-    cfg = load_config(ROOT / "config" / "dashboard.json")
+    cfg = load_config(ROOT / "config" / "dashboard.default.json")
     assert cfg.width == 1024 and cfg.height == 600 and cfg.active_inset == 4
     assert cfg.background in ("black", "#000000") and cfg.status_height == 30
     assert cfg.accent.startswith("#") and len(cfg.accent) == 7
@@ -72,7 +72,7 @@ def test_two_page_example_rearranges_without_code():
 
 
 def test_white_theme_is_valid(tmp_path):
-    raw = json.loads((ROOT / "config" / "dashboard.json").read_text())
+    raw = json.loads((ROOT / "config" / "dashboard.default.json").read_text())
     raw["theme"]["background"] = "white"
     p = tmp_path / "white.json"
     p.write_text(json.dumps(raw))
@@ -92,7 +92,7 @@ def test_white_theme_is_valid(tmp_path):
 
 
 def test_config_rejects_overlap_and_bad_sensor_rate(tmp_path):
-    raw = json.loads((ROOT / "config" / "dashboard.json").read_text())
+    raw = json.loads((ROOT / "config" / "dashboard.default.json").read_text())
     bad = copy.deepcopy(raw)
     start_idx = next(i for i, pg in enumerate(bad["pages"]) if pg["id"] == "start")
     bad["pages"][start_idx]["tiles"][1]["col"] = 1
@@ -109,9 +109,9 @@ def test_config_rejects_overlap_and_bad_sensor_rate(tmp_path):
 
 
 def test_device_push_cap_is_bounded_to_30hz(tmp_path):
-    cfg = load_config(ROOT / "config" / "dashboard.json")
+    cfg = load_config(ROOT / "config" / "dashboard.default.json")
     assert cfg.device_push_hz == 30
-    raw = json.loads((ROOT / "config" / "dashboard.json").read_text())
+    raw = json.loads((ROOT / "config" / "dashboard.default.json").read_text())
     raw["display"]["device_push_hz"] = 60
     p = tmp_path / "fast.json"
     p.write_text(json.dumps(raw))

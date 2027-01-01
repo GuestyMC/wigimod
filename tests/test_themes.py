@@ -15,7 +15,7 @@ from wigimod.core.themes import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 
 
 def _png_bytes(w=12, h=10, color=(40, 120, 220, 255)):

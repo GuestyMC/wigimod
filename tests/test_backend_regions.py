@@ -56,7 +56,7 @@ def test_fps_meter_reports_60_for_fixed_period():
 
 
 def test_engine_headless_loop_runs_and_reports_60fps_target():
-    cfg = load_config(ROOT / "config" / "dashboard.json")
+    cfg = load_config(ROOT / "config" / "dashboard.default.json")
     display = VirtualDisplay()
     eng = Engine(cfg, DashboardState(cfg), display, NullInput())
     summary = eng.run(duration=0.75)

@@ -49,7 +49,7 @@ def test_timed_flip_progress_and_easing():
 
 
 def test_dashboard_state_smooths_toward_latest_reading():
-    cfg = load_config(ROOT / "config" / "dashboard.json")
+    cfg = load_config(ROOT / "config" / "dashboard.default.json")
     st = DashboardState(cfg, started_mono=0.0)
     st.apply_reading(SensorReading(ts=1.0, cpu_load_pct=20.0, cpu_temp_c=50.0, ram_percent=40.0, net_rx_bps=1_000_000), 1.0)
     for i in range(60):
@@ -72,7 +72,7 @@ def test_dashboard_state_smooths_toward_latest_reading():
 
 
 def test_media_position_advances_only_while_playing():
-    cfg = load_config(ROOT / "config" / "dashboard.json")
+    cfg = load_config(ROOT / "config" / "dashboard.default.json")
     st = DashboardState(cfg, started_mono=0.0)
     md = MediaState(available=True, title="T", artist="A", playback_status="Playing", position_s=10.0, length_s=100.0, updated_mono=5.0)
     st.apply_media_update(1, md, None, 5.0)

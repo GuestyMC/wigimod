@@ -17,7 +17,7 @@ from wigimod.ui.browser import BrowserView, IE_BLUE
 from wigimod.ui.text import load_fonts
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 
 
 class FakeLoader(PageLoader):

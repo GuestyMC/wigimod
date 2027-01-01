@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$ROOT/packaging/windows"
 cd "$ROOT"
-cp -f "$ROOT/config/dashboard.json" "$HERE/stage/default-dashboard.json"
+cp -f "$ROOT/config/dashboard.default.json" "$HERE/stage/default-dashboard.json"
 cp -f "$ROOT/LICENSE" "$HERE/stage/LICENSE"
 cp -f "$ROOT/THIRD_PARTY_NOTICES.md" "$HERE/stage/THIRD_PARTY_NOTICES.md"
 # Control-panel configurator (Win32 C, cross-compiled with mingw-w64)
@@ -18,13 +18,13 @@ x86_64-w64-mingw32-gcc -O2 -mwindows -s \
   -lcomctl32 -lshell32 -lshlwapi -lole32 -luuid -lcomdlg32
 "$HERE/build_widget.sh"
 # Preview + widget 1016x592 crop
-if [ -f "$ROOT/artifacts/wigidash-start.png" ]; then
+if [ -f "$ROOT/docs/images/start.png" ]; then
   "$ROOT/.venv/bin/python" - "$ROOT" <<'PY'
 import sys
 from PIL import Image
 from pathlib import Path
 root = Path(sys.argv[1])
-img = Image.open(root / "artifacts" / "wigidash-start.png").convert("RGB")
+img = Image.open(root / "docs" / "images" / "start.png").convert("RGB")
 crop = img.crop((4, 4, 1020, 596))
 crop.save(root / "packaging/windows/stage/preview_5x4.png")
 crop.save(root / "packaging/windows/stage/widget/preview_5x4.png")

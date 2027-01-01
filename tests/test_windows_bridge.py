@@ -21,7 +21,7 @@ from wigimod.backends.windows.media import WindowsMediaProvider
 from wigimod.backends.windows.sensors import WindowsSensorProvider
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 
 
 def test_bridge_display_crops_and_frames_only_changed_snapshots():

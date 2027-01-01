@@ -39,7 +39,7 @@ from wigimod.ui.text import load_fonts
 from wigimod.ui.tiles import create_tile
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 
 
 def _weather(loc_id="home", name="New York", units="metric"):

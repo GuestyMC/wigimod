@@ -1,1 +1,0 @@
-{"live": true, "written_unix": 1798842283.208, "duration_s": 48.433, "frames": 2907, "render_fps": 60.0, "render_fps_mean": 60.01, "frame_ms_p95": 16.668, "dropped_ticks": 0, "display": {"connected": true, "tx_fps": 0.0, "tx_mbps": 0.0, "tx_bytes_total": 2922016, "push_hz_cap": 30, "last_error": null}}

@@ -17,7 +17,7 @@ from wigimod.ui.tiles import REGISTRY, create_tile
 from wigimod.ui.text import load_fonts
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "config" / "dashboard.json"
+MAIN = ROOT / "config" / "dashboard.default.json"
 SENSOR_KEYS = {"cpu_load", "cpu_temp", "cpu_clock", "gpu_load", "gpu_temp", "gpu_clock",
                "gpu_mem_used", "ram_percent", "ram_used", "net_rx", "net_tx"}
 

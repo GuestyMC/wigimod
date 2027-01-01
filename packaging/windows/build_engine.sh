@@ -60,12 +60,14 @@ PY
 cp -a "$ROOT/wigimod" "$OUT/wigimod"
 cp -a "$ROOT/assets" "$OUT/assets"
 cp -a "$ROOT/themes" "$OUT/themes"
-cp -a "$ROOT/config" "$OUT/config"
+mkdir -p "$OUT/config"
+cp -a "$ROOT/config/dashboard-2page.example.json" "$ROOT/config/dashboard.default.json" "$OUT/config/"
+cp "$ROOT/config/dashboard.default.json" "$OUT/config/dashboard.json"
 find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} +
 # Windows bridge compatibility shim: embedded Python needs no extra files; make
 # sure there are no POSIX-only bytecode caches and that the package imports on
 # a normal interpreter path.
-cp "$ROOT/config/dashboard.json" "$OUT/default-dashboard.json"
+cp "$ROOT/config/dashboard.default.json" "$OUT/default-dashboard.json"
 cp "$ROOT/THEMES.md" "$OUT/THEMES.md"
 cp "$ROOT/LICENSE" "$OUT/LICENSE"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$OUT/THIRD_PARTY_NOTICES.md"
