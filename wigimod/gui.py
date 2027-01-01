@@ -307,7 +307,8 @@ def _make_art(key: str, w: float, h: float):
             m = min(w, h) * 0.15
             arm = min(w, h) * 0.16
             x0, y0, x1, y1 = m, m, w - m, h - m
-            for cx_, cy_, sx_, sy_ in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
+            # Leave the bottom-left corner clear for the tile label.
+            for cx_, cy_, sx_, sy_ in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x1, y1, -1, -1)):
                 ctx.move_to(cx_ + sx_ * arm, cy_)
                 ctx.line_to(cx_, cy_)
                 ctx.line_to(cx_, cy_ + sy_ * arm)
