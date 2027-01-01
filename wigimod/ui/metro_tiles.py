@@ -21,6 +21,7 @@ import cairo
 from ..core.animation import clamp, ease_in_out_cubic
 from . import icons
 from . import text as T
+from .browser_logo import draw_browser_emblem
 from .theme import TILE_NAMES, load_theme_image, theme_font_weight
 from .weather_art import (
     describe_symbol,
@@ -969,13 +970,17 @@ def _draw_browser_face(ctx, tile, ink, state, now, alt):
             T.draw_text(ctx, lx if lx is not None else x, baseline if baseline is not None else g["sec1"],
                         lines[0], "semibold", ts, ink, alpha)
 
+    def emblem(cx, cy, size, alpha=1.0):
+        draw_browser_emblem(ctx, cx, cy, size, ink=ink, orbit=ink,
+                            ink_alpha=alpha, orbit_alpha=0.58 * alpha)
+
     if small:
-        _draw_big(ctx, x, g["big_baseline"], "e", ink, g["big"] * 1.18, w, tracking=-1.5)
+        emblem(x + w * 0.48, g["big_baseline"] - 14.0, 80.0)
         return
 
     if v == "wide":
-        _draw_big(ctx, x, g["big_baseline"], "e", ink, g["big"] * 1.25, w * 0.30, tracking=-2.0)
-        rx = x + max(w * 0.34, 116.0)
+        emblem(x + 58.0, g["big_baseline"] - 10.0, 138.0)
+        rx = x + max(w * 0.32, 126.0)
         rw = x + w - rx
         headline = "internet explorer" if alt else home
         shape_sz, lines = T.fit_wrap(ctx, headline, "light", 34.0, rw, 78.0, max_lines=2,
@@ -988,7 +993,7 @@ def _draw_browser_face(ctx, tile, ink, state, now, alt):
         fit_line("tap to open", rw, alpha=0.78, baseline=g["sec1"] + 4.0, lx=rx)
         return
 
-    _draw_big(ctx, x, g["big_baseline"], "e", ink, g["big"] * 1.18, w, tracking=-2.0)
+    emblem(x + 52.0, g["big_baseline"] - 8.0, 112.0)
     fit_line(home if not alt else "internet explorer", w, alpha=0.86)
     fit_line("tap to open", w, alpha=0.74, baseline=g["sec2"])
 

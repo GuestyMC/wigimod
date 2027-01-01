@@ -83,6 +83,9 @@ def test_main_mirror_page_via_swipe_and_status_page_dots():
     assert eng._current_plan.slot == 2
     inject(eng, "swipe_left", 600, 300, 2.0)
     assert eng.page_idx == 2 and eng._current_scene_id == "dash:world"
+    inject(eng, "swipe_left", 600, 300, 2.4)
+    assert eng.page_idx == 3 and eng._current_scene_id == "dash:browser"
+    assert eng._current_plan.slot == 1
     inject(eng, "swipe_left", 600, 300, 2.5)  # wraps back to leftmost desktop page
     assert eng.page_idx == 0 and eng._current_scene_id == "dash:desktop"
     # Page dots live on tile pages; tapping them advances to the next page.
@@ -90,6 +93,8 @@ def test_main_mirror_page_via_swipe_and_status_page_dots():
     assert eng.page_idx == 1 and eng._current_scene_id == "dash:start"
     inject(eng, "tap", 512, 13, 3.0)
     assert eng.page_idx == 2 and eng._current_scene_id == "dash:world"
+    inject(eng, "tap", 512, 13, 3.5)
+    assert eng.page_idx == 3 and eng._current_scene_id == "dash:browser"
 
 
 def test_two_tile_pages_rearranged_by_config():

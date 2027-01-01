@@ -225,6 +225,7 @@ class Engine:
         self.mirror_sources: dict[int, object] = {}
         self.dash_views: dict[int, object] = self._build_views(config, state)
         self.page_idx = 0
+        self._browser_return_idx = self._start_page_index()
         self.detail = None
         self._detail_stack: list = []
         self._detail_token = 0
@@ -270,9 +271,17 @@ class Engine:
                 views[i] = MirrorView(p, config, state, src)
                 if src is not None:
                     self.mirror_sources[i] = src
+            elif p.kind == "browser":
+                views[i] = self._make_browser_page_view(i, config, state)
             else:
                 views[i] = DashboardView(p, config, state)
         return views
+
+    def _make_browser_page_view(self, idx: int, config: DashboardConfig, state: DashboardState) -> BrowserView:
+        url = str(getattr(config, "browser_home", "") or "").strip()
+        if url:
+            url = normalise_url(url)
+        return BrowserView(url, config, state, 100000 + idx, self.browser_loader)
 
     def _toggle_mirror(self, idx: int, active: bool) -> None:
         src = self.mirror_sources.get(idx)
@@ -291,7 +300,9 @@ class Engine:
         return f"dash:{self.pages[idx].id}"
 
     def _dash_slot(self, idx: int) -> int:
-        # Hardware pages 0 and 2 are dashboard pages; page 1 is reserved for detail views.
+        # Hardware pages 0 and 2 are dashboard pages; page 1 hosts detail/browser views.
+        if self.pages[idx].kind == "browser":
+            return 1
         return 0 if idx == 0 else 2
 
     def _dash_plan(self, idx: int, transition: int = 4) -> ScenePlan:
@@ -346,6 +357,8 @@ class Engine:
             if hasattr(prev_view, "clear_cursor"):
                 prev_view.clear_cursor()
             self._toggle_mirror(prev_idx, False)
+        if self.pages[idx].kind == "browser" and prev_idx != idx and self.pages[prev_idx].kind != "browser":
+            self._browser_return_idx = prev_idx
         self.editor = None
         self.detail = None
         self._detail_stack.clear()
@@ -448,6 +461,25 @@ class Engine:
             if p.kind != "mirror":
                 return i
         return 0
+
+    def _browser_page_view(self) -> BrowserView | None:
+        if not (0 <= self.page_idx < len(self.pages)):
+            return None
+        if self.pages[self.page_idx].kind != "browser":
+            return None
+        view = self.dash_views.get(self.page_idx)
+        return view if isinstance(view, BrowserView) else None
+
+    def _leave_browser_page(self) -> None:
+        view = self._browser_page_view()
+        if view is None:
+            return
+        target = self._browser_return_idx
+        if target == self.page_idx or not (0 <= target < len(self.pages)):
+            target = self._start_page_index()
+        if target == self.page_idx:
+            target = (self.page_idx - 1) % len(self.pages)
+        self._show_dashboard(target, self.config.transitions.get("page_reverse", 1))
 
     def _handle_status_action(self, action: str | None) -> None:
         if action is None:
@@ -656,6 +688,13 @@ class Engine:
                 except Exception:
                     log.exception("editor tap failed")
                 return
+            browser_page = self._browser_page_view()
+            if browser_page is not None:
+                action = browser_page.handle_tap(ev.x, ev.y, self.state)
+                log.info("page tap browser at %.0f,%.0f action=%s", ev.x, ev.y, action)
+                if action == "back":
+                    self._leave_browser_page()
+                return
             view = self.dash_views[self.page_idx]
             status = view.status_hit(ev.x, ev.y, len(self.pages))
             if status is not None:
@@ -681,6 +720,11 @@ class Engine:
         elif ev.kind == "swipe_right":
             if self.detail is not None:
                 self._close_detail()
+            elif self._browser_page_view() is not None:
+                browser_page = self._browser_page_view()
+                action = browser_page.nav_back() if browser_page is not None else "back"
+                if action == "back":
+                    self._leave_browser_page()
             elif self.editor is None and len(self.pages) > 1:
                 self._show_dashboard(self.page_idx - 1, self.config.transitions.get("page_reverse", 1))
         elif ev.kind == "swipe_left":
@@ -887,6 +931,11 @@ class Engine:
                     if self._ed_down and self._ed_pending_up is None:
                         self._ed_pending_up = sample
                         self._ed_lift_at = now
+            elif self._browser_page_view() is not None:
+                try:
+                    self._browser_page_view().on_sample(sample, now)
+                except Exception:
+                    log.exception("browser page touch failed")
             elif self._intercept_mirror_sample(sample):
                 self._handle_mirror_sample(sample, now)
             else:
@@ -911,6 +960,15 @@ class Engine:
             if act:
                 self._tap_suppress_until = max(self._tap_suppress_until, now + 0.22)
                 self._dispatch_detail_action(act)
+        browser_page = self._browser_page_view()
+        if browser_page is not None and hasattr(browser_page, "take_action"):
+            try:
+                act = browser_page.take_action()
+            except Exception:
+                act = None
+            if act == "back":
+                self._tap_suppress_until = max(self._tap_suppress_until, now + 0.22)
+                self._leave_browser_page()
         if (self.editor is None and not self._mirror_touch and not self._ed_down
                 and self._ed_pending_up is None and now >= self._ed_suppress_until):
             for ev in self.recognizer.tick(now):
@@ -981,6 +1039,8 @@ class Engine:
                 views[i] = MirrorView(p, cfg, self.state, src)
                 if src is not None:
                     self.mirror_sources[i] = src
+            elif p.kind == "browser":
+                views[i] = self._make_browser_page_view(i, cfg, self.state)
             else:
                 views[i] = DashboardView(p, cfg, self.state)
         self.dash_views = views

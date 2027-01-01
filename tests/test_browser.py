@@ -1010,3 +1010,108 @@ def test_browser_home_live_reload_and_tile_option_override(tmp_path):
     spec_override = spec.__class__(id="b2", type="browser", col=0, row=0, cols=2, rows=2,
                                    options={"url": "https://example.org/custom"})
     assert create_tile(spec_override, cfg.grid, eng.config).target_url() == "https://example.org/custom"
+
+
+def test_browser_logo_assets_and_drawing():
+    from pathlib import Path
+    from wigimod.ui.browser_logo import draw_browser_emblem, draw_browser_logo
+    root = Path(__file__).resolve().parents[1]
+    assert (root / "assets" / "browser.svg").read_text().lstrip().startswith("<svg")
+    for name in ("browser-64.png", "browser-128.png", "browser-256.png", "browser-512.png",
+                 "browser-mark-512.png"):
+        assert (root / "assets" / name).stat().st_size > 500
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 256, 256)
+    ctx = cairo.Context(surf)
+    draw_browser_logo(ctx, 128, 128, 256)
+    surf.flush()
+    arr = np.frombuffer(surf.get_data(), dtype=np.uint8).reshape(256, surf.get_stride() // 4, 4)
+    # The blue rounded tile and white e mark are both visible.
+    assert int(arr[128, 128, :3].max()) > 180
+    assert int(arr[50, 50, :3].max()) > 130
+    surf2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 128, 128)
+    ctx2 = cairo.Context(surf2)
+    draw_browser_emblem(ctx2, 64, 64, 128)
+    surf2.flush()
+    arr2 = np.frombuffer(surf2.get_data(), dtype=np.uint8).reshape(128, surf2.get_stride() // 4, 4)
+    assert int(arr2[:, :, 3].max()) > 200
+
+
+def test_browser_page_appears_as_device_tab_and_opens_browser():
+    from wigimod.ui.dashboard import DashboardView
+    load_fonts()
+    cfg = load_config(MAIN)
+    st = _state(cfg)
+    start_idx = next(i for i, p in enumerate(cfg.pages) if p.id == "start")
+    browser_idx = next(i for i, p in enumerate(cfg.pages) if p.id == "browser")
+    assert cfg.pages[browser_idx].kind == "browser"
+    assert cfg.pages[browser_idx].title == "browser"
+    # The Start page pivot/tab strip includes the Browser tab and hit-tests it.
+    view = DashboardView(cfg.pages[start_idx], cfg, st)
+    surf, ctx = _ctx()
+    view.frame(ctx, st, 1.0, set(), page_idx=start_idx, page_count=len(cfg.pages))
+    hit = next(((idx, rect) for idx, rect in view._pivot_rects if idx == browser_idx), None)
+    assert hit is not None
+    _, (rx, ry, rw, rh) = hit
+    assert view.status_hit(rx + rw / 2.0, ry + rh / 2.0, len(cfg.pages)) == f"go_page:{browser_idx}"
+    # Tapping the Browser tab navigates to the full browser page.
+    loader = FakeLoader()
+    eng = Engine(cfg, _state(cfg), VirtualDisplay(), NullInput(), browser_loader=loader)
+    eng._show_dashboard(start_idx, 4)
+    eng._render_frame(0.9, set())
+    browser_page = eng.dash_views[browser_idx]
+    assert isinstance(browser_page, BrowserView)
+    eng._handle_event(InputEvent("tap", rx + rw / 2.0, ry + rh / 2.0, 0, 0), 1.0)
+    assert eng.page_idx == browser_idx and eng._current_scene_id == "dash:browser"
+    assert eng._current_plan.slot == 1 and eng.detail is None
+    assert isinstance(eng._current_view, BrowserView)
+    assert eng._current_view.url == cfg.browser_home
+    assert loader.requests[-1][0] == cfg.browser_home
+    surf2, ctx2 = _ctx()
+    eng._render_frame(1.2, set())
+    assert bytes(eng.surface.get_data())[:4] != b""
+    # Raw touch samples route to the Browser page view (not the dashboard).
+    content = browser_page._content
+    eng.input._offer(TouchSample("down", content.x + 80, content.y + 160, 2.0))
+    eng._drain_input(2.0)
+    assert browser_page._press is not None
+    eng.input._offer(TouchSample("up", content.x + 80, content.y + 160, 2.05))
+    eng._drain_input(2.05)
+    assert browser_page._press is None
+    # Back at the start of browser history returns to the page we came from.
+    bx, by = browser_page._back_rect.x + 20, browser_page._back_rect.y + 20
+    eng._handle_event(InputEvent("tap", bx, by, 0, 0), 3.0)
+    assert eng.page_idx == start_idx and eng._current_scene_id == "dash:start"
+
+
+def test_browser_page_back_keyboard_and_page_reload(tmp_path):
+    load_fonts()
+    raw = json.loads(MAIN.read_text())
+    raw["browser"] = {"home": ""}
+    p = tmp_path / "blank-browser-page.json"
+    p.write_text(json.dumps(raw))
+    cfg = load_config(p)
+    st = _state(cfg)
+    start_idx = next(i for i, pg in enumerate(cfg.pages) if pg.id == "start")
+    browser_idx = next(i for i, pg in enumerate(cfg.pages) if pg.id == "browser")
+    loader = FakeLoader()
+    eng = Engine(cfg, st, VirtualDisplay(), NullInput(), browser_loader=loader)
+    eng._show_dashboard(start_idx, 4)
+    eng._show_dashboard(browser_idx, 4)
+    bv = eng.dash_views[browser_idx]
+    assert isinstance(bv, BrowserView)
+    assert bv.url == "" and bv._state.status == "idle" and bv._keyboard_open
+    assert loader.requests == []
+    hk = bv._hide_kbd_rect
+    eng._handle_event(InputEvent("tap", hk.x + hk.w / 2, hk.y + hk.h / 2, 0, 0), 1.0)
+    assert eng.page_idx == browser_idx and not bv._keyboard_open
+    bx, by = bv._back_rect.x + 20, bv._back_rect.y + 20
+    eng._handle_event(InputEvent("tap", bx, by, 0, 0), 1.4)
+    assert eng.page_idx == start_idx and eng._current_scene_id == "dash:start"
+    # Live config reload rebuilds browser pages and picks up browser.home.
+    eng._show_dashboard(browser_idx, 4)
+    raw["browser"] = {"home": "https://example.com/live"}
+    p.write_text(json.dumps(raw))
+    eng._check_config_reload(5.0)
+    eng._check_config_reload(6.0)
+    new_bv = eng.dash_views[browser_idx]
+    assert isinstance(new_bv, BrowserView) and new_bv.url == "https://example.com/live"

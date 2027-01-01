@@ -93,10 +93,12 @@ engine process, unsubscribe sensors and stop monitoring HWiNFO items.
   `%LOCALAPPDATA%\WigiMod\cache`). `ChromiumPageLoader` finds Chrome/Edge under
   `Program Files`, `Program Files (x86)` or `%LOCALAPPDATA%`, runs headless with
   `CREATE_NO_WINDOW`, decodes screenshots with Pillow and caches under
-  `%LOCALAPPDATA%\WigiMod\cache\pages`. The Start page includes a **Browser**
-  tile that opens the on-device IE view at `browser.home` (blank opens the
-  new-tab keyboard; an optional per-tile `options.url` overrides it), and News
-  story taps open the same view with sibling tabs. The on-device IE view has
+  `%LOCALAPPDATA%\WigiMod\cache\pages`. The layout includes a dedicated
+  **Browser** page/tab (`kind: "browser"`, listed in the device pivot as
+  `browser` next to start/world/desktop) plus a **Browser** tile on Start;
+  both open the on-device IE view at `browser.home` (blank opens the new-tab
+  keyboard; an optional per-tile `options.url` overrides it), and News story
+  taps open the same view with sibling tabs. The on-device IE view has
   full per-tab Back/Forward/Home/history/tabs/keyboard support (tap/keyboard
   input comes from Widget clicks; page scroll uses SwipeUp/SwipeDown).
 

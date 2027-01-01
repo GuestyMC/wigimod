@@ -1255,7 +1255,7 @@ class ControlPanel:
         self.stack.add_named(sc, "browser")
 
         self._section(box, "browser")
-        hint = Gtk.Label(label="browser tile and rss stories open the on-device windows 8.1 internet explorer view", xalign=0)
+        hint = Gtk.Label(label="browser page/tab, browser tile and rss stories open the on-device windows 8.1 internet explorer view", xalign=0)
         hint.add_css_class("hint")
         box.append(hint)
         row = self._row(box, "home page")
@@ -1294,6 +1294,7 @@ class ControlPanel:
         helpbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         helpbox.add_css_class("helpbox")
         for line in (
+            "browser page/tab: appears in the device pivot as browser; back at history start returns to the previous page",
             "browser tile: opens the home page above (or a blank new-tab keyboard page when empty)",
             "back / forward: real per-tab history; back at the start leaves the browser view",
             "home: opens the home page above, or a blank new-tab typing page with the keyboard",

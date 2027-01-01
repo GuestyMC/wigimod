@@ -217,6 +217,11 @@
         }
       ],
       "unpinned": []
+    },
+    {
+      "id": "browser",
+      "title": "browser",
+      "kind": "browser"
     }
   ],
   "theme": {

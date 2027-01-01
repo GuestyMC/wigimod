@@ -35,9 +35,10 @@ def test_main_config_layout():
     assert cfg.hour12 is False
     assert cfg.fps == 60 and cfg.show_fps is True and cfg.live_flip is True
     assert 1.0 <= cfg.sensor_hz <= 2.0
-    assert len(cfg.pages) == 3
-    assert [p.kind for p in cfg.pages] == ["mirror", "tiles", "tiles"]
+    assert len(cfg.pages) == 4
+    assert [p.kind for p in cfg.pages] == ["mirror", "tiles", "tiles", "browser"]
     assert cfg.pages[0].id == "desktop" and cfg.pages[1].id == "start" and cfg.pages[2].id == "world"
+    assert cfg.pages[3].id == "browser" and cfg.pages[3].title == "browser"
     page = cfg.pages[1]
     rects = {t.type: t.rect(cfg.grid) for t in page.tiles}
     assert set(rects) == {"cpu", "gpu", "browser", "clock", "ram", "network", "media"}

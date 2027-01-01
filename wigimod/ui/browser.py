@@ -22,6 +22,7 @@ from ..platforms.browser import PageLoader, PageSnapshot
 from ..platforms.display import Region, ScenePlan
 from . import icons
 from . import text as T
+from .browser_logo import draw_browser_emblem, draw_browser_logo
 from .theme import background_color, draw_page_background, hex_rgb
 from .tiles.base import fill_rect
 
@@ -687,8 +688,7 @@ class BrowserView:
         cy = c.y + c.h * 0.42
         sq = 84
         sx, sy = cx - sq / 2.0, cy - sq / 2.0
-        fill_rect(ctx, sx, sy, sq, sq, self.accent)
-        T.draw_text(ctx, cx + 2, sy + 64, "e", "light", 72, WHITE, 0.98, tracking=-2.0, align="center")
+        draw_browser_logo(ctx, cx, sy + sq / 2.0, sq)
         dom = _domain(self.url) if self.url else "new tab"
         T.draw_text(ctx, cx, sy + sq + 48, dom, "semibold", 24, DARK_TEXT, 0.94, align="center")
         T.draw_text(ctx, cx, sy + sq + 74, "waiting for site…" if self.url else "type an address…",
@@ -713,8 +713,7 @@ class BrowserView:
         top = c.y
         sq = 78
         sx, sy = cx - sq / 2.0, top + c.h * 0.22
-        fill_rect(ctx, sx, sy, sq, sq, (0.72, 0.80, 0.88))
-        T.draw_text(ctx, cx + 2, sy + 60, "e", "light", 66, WHITE, 0.98, tracking=-2.0, align="center")
+        draw_browser_logo(ctx, cx, sy + sq / 2.0, sq)
         T.draw_text(ctx, cx, sy + sq + 52, "This page can’t be displayed", "semibold", 25, DARK_TEXT, 0.95, align="center")
         detail = (msg or "The page did not load.").strip()
         if len(detail) > 110:
@@ -762,7 +761,8 @@ class BrowserView:
             # Blank new-tab page.
             fill_rect(ctx, c.x, c.y, c.w, c.h, PAGE_BG)
             cx = c.x + c.w / 2.0
-            T.draw_text(ctx, cx + 4, c.y + 170, "e", "light", 92, (0.80, 0.86, 0.92), 1.0, align="center")
+            draw_browser_emblem(ctx, cx, c.y + 126, 132.0,
+                                ink=(0.42, 0.63, 0.92), orbit=(0.66, 0.82, 0.97))
             T.draw_text(ctx, cx, c.y + 225, "new tab", "semibold", 25, (0.32, 0.36, 0.40), 0.95, align="center")
             T.draw_text(ctx, cx, c.y + 254, "tap the address bar or use the keyboard button to type a url",
                         "semibold", 12.5, GREY_TEXT, 0.8, align="center")
@@ -781,10 +781,9 @@ class BrowserView:
                           alpha=0.94 if self._can_forward() else 0.30)
         self._circle_icon(ctx, b.x + 142, cy, 17, "home",
                           pressed=self._pressed_action == "home")
-        # Favicon tile.
+        # Browser favicon tile.
         fx, fy = b.x + 180, cy - 12
-        fill_rect(ctx, fx, fy, 24, 24, self.accent)
-        T.draw_text(ctx, fx + 12, fy + 19, "e", "bold", 19, WHITE, 0.98, tracking=-0.5, align="center")
+        draw_browser_logo(ctx, fx + 12, fy + 12, 24)
         # Address bar (dark field with URL text; tap to edit).
         ar = self._address_rect
         pressed = self._pressed_action == "address"
@@ -854,8 +853,8 @@ class BrowserView:
                 ctx.restore()
             elif active and self._state.status == "loading":
                 fill_rect(ctx, preview.x, preview.y, preview.w, preview.h, self.accent, 0.9 * ease)
-                T.draw_text(ctx, preview.x + preview.w / 2, preview.y + preview.h / 2 + 9, "e", "light",
-                            44, WHITE, 0.9 * ease, align="center")
+                draw_browser_logo(ctx, preview.x + preview.w / 2, preview.y + preview.h / 2,
+                                  min(preview.w, preview.h) - 14)
             else:
                 # Unopened sibling story: Metro-style text card.
                 fill_rect(ctx, preview.x, preview.y, preview.w, preview.h, (0.97, 0.97, 0.97), ease)
@@ -984,10 +983,11 @@ class BrowserView:
             ctx.save()
             ctx.translate(cx, cy)
             ctx.scale(1.16 - 0.20 * e, 1.16 - 0.20 * e)
-            T.draw_text(ctx, 0, 42, "e", "light", 156, WHITE, 0.96, align="center")
+            draw_browser_emblem(ctx, 0, 0, 190.0, ink=WHITE, orbit=(0.55, 0.86, 1.0),
+                                ink_alpha=0.96, orbit_alpha=0.94)
             ctx.restore()
             return
-        # Fade the tile + "e" away while the page and app bar slide in.
+        # Fade the tile + browser mark away while the page and app bar slide in.
         fade = clamp((elapsed - SPLASH_HOLD) / (LAUNCH_S - SPLASH_HOLD))
         f = ease_in_out_cubic(fade)
         alpha = 1.0 - f
@@ -996,7 +996,8 @@ class BrowserView:
         ctx.translate(cx, cy)
         scale = 1.08 + 0.14 * f
         ctx.scale(scale, scale)
-        T.draw_text(ctx, 0, 42, "e", "light", 156, WHITE, 0.96 * alpha, align="center")
+        draw_browser_emblem(ctx, 0, 0, 190.0, ink=WHITE, orbit=(0.55, 0.86, 1.0),
+                            ink_alpha=0.96 * alpha, orbit_alpha=0.94 * alpha)
         ctx.restore()
 
     # -- frame -------------------------------------------------------------
@@ -1157,6 +1158,10 @@ class BrowserView:
             return False
         self._last_key_activation = (now, x, y, key)
         return True
+
+    def nav_back(self) -> str | None:
+        """Public back action used when the browser is hosted as a device page."""
+        return self._back_action()
 
     def _back_action(self) -> str | None:
         if self._keyboard_open:

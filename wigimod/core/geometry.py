@@ -198,9 +198,10 @@ def load_config(path: str | Path) -> DashboardConfig:
                     occupied[(cc, rr)] = tid
             tiles.append(spec)
         kind = str(p.get("kind", "tiles"))
-        if kind not in ("tiles", "mirror"):
+        if kind not in ("tiles", "mirror", "browser"):
             raise ValueError(f"unknown page kind {kind!r}")
-        pages.append(PageSpec(id=str(p.get("id", f"page-{pi + 1}")), title=str(p.get("title", "")), tiles=tuple(tiles), kind=kind, options=dict(p.get("mirror") or {})))
+        page_options = dict(p.get("mirror") or {}) if kind == "mirror" else dict(p.get("browser") or {})
+        pages.append(PageSpec(id=str(p.get("id", f"page-{pi + 1}")), title=str(p.get("title", "")), tiles=tuple(tiles), kind=kind, options=page_options))
 
     fps = int(render.get("fps", 60))
     if fps != 60:
