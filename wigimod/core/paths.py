@@ -59,6 +59,40 @@ def themes_dir() -> Path:
     return config_dir() / "themes"
 
 
+def screenshots_dir() -> Path:
+    env = os.environ.get("WIGIMOD_SCREENSHOT_DIR", "").strip()
+    if env:
+        return Path(env).expanduser()
+    if is_windows():
+        base = os.environ.get("USERPROFILE")
+        return (Path(base) if base else Path.home()) / "Pictures" / "WigiMod"
+    pics = os.environ.get("XDG_PICTURES_DIR", "").strip()
+    if not pics:
+        cfg = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "user-dirs.dirs"
+        try:
+            for line in cfg.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if line.startswith("XDG_PICTURES_DIR="):
+                    val = line.split("=", 1)[1].strip().strip('"')
+                    if val.startswith("$HOME"):
+                        val = str(Path.home()) + val[len("$HOME"):]
+                    pics = val
+                    break
+        except Exception:
+            pass
+    if pics:
+        return Path(pics).expanduser() / "WigiMod"
+    return Path.home() / "Pictures" / "WigiMod"
+
+
+def screenshot_request_path() -> Path:
+    return cache_dir() / "screenshot-request.json"
+
+
+def screenshot_result_path() -> Path:
+    return cache_dir() / "screenshot-result.json"
+
+
 def default_config_path() -> Path:
     env = os.environ.get("WIGIMOD_CONFIG", "").strip()
     if env:

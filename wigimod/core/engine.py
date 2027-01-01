@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 import gc
 import json
 import logging
@@ -25,6 +26,7 @@ import cairo
 
 from .animation import clamp, ease_out_cubic
 from .geometry import DashboardConfig, PageSpec
+from .paths import screenshot_request_path, screenshot_result_path, screenshots_dir
 from .rtsched import demote_current_thread, promote_current_thread, set_realtime_priority
 from .state import DashboardState
 from ..platforms.display import DisplayBackend, DisplayStats, ScenePlan
@@ -244,6 +246,8 @@ class Engine:
         self._media_error_logged: str | None = None
         self._content_error_logged: str | None = None
         self._fps_meter = FpsMeter(1.0, float(config.fps))
+        self._last_screenshot_check = -1e9
+        self._last_screenshot_req = ""
         self._record_begin = 0.0
         self._record_end = 0.0
         self._record_started = False
@@ -1235,6 +1239,7 @@ class Engine:
                 snapshot = bytes(self.surface.get_data())
                 self.last_snapshot = snapshot
                 self.display.submit(self._current_scene_id, self._current_plan, snapshot, frozenset(dirty))
+                self._poll_screenshot_request(now)
 
                 if self.recorder is not None and self.record_seconds > 0 and not self._record_finished:
                     if now >= self._record_begin and now < self._record_end:
@@ -1443,6 +1448,55 @@ class Engine:
             "recorded_seconds": round(rec.get("frames", 0) / float(self.config.fps), 3),
             "video_fps": self.config.fps,
         }
+
+    def _poll_screenshot_request(self, now: float) -> None:
+        """Handle a control-panel screenshot request by saving the current frame."""
+        if now - self._last_screenshot_check < 0.15:
+            return
+        self._last_screenshot_check = now
+        req_path = screenshot_request_path()
+        if not req_path.exists() or self.last_snapshot is None:
+            return
+        try:
+            req = json.loads(req_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            log.warning("screenshot request unreadable: %s", exc)
+            try:
+                req_path.unlink()
+            except OSError:
+                pass
+            return
+        rid = str(req.get("id") or "")
+        if not rid or rid == self._last_screenshot_req:
+            return
+        self._last_screenshot_req = rid
+        res_path = screenshot_result_path()
+        out_dir = screenshots_dir()
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            path = out_dir / f"wigidash-{stamp}.png"
+            n = 2
+            while path.exists():
+                path = out_dir / f"wigidash-{stamp}-{n}.png"
+                n += 1
+            self.save_png(path)
+            result = {"id": rid, "ok": True, "path": str(path), "ts": time.time()}
+            log.info("screenshot saved: %s", path)
+        except Exception as exc:
+            result = {"id": rid, "ok": False, "error": f"{type(exc).__name__}: {exc}", "ts": time.time()}
+            log.warning("screenshot failed: %s", exc)
+        try:
+            res_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = res_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(result), encoding="utf-8")
+            os.replace(tmp, res_path)
+        except Exception as exc:
+            log.warning("screenshot result write failed: %s", exc)
+        try:
+            req_path.unlink()
+        except OSError:
+            pass
 
     def save_png(self, path: str | Path) -> None:
         """Save the last rendered frame as PNG (for previews/tests)."""

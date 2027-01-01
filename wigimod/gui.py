@@ -294,6 +294,41 @@ def _make_art(key: str, w: float, h: float):
                 ctx.line_to(x + w * 0.10, h * 0.50)
                 ctx.line_to(x - w * 0.13, h * 1.04)
                 ctx.stroke()
+        elif key == "screenshot":
+            g = cairo.LinearGradient(0, 0, w, h)
+            g.add_color_stop_rgb(0.0, 0.06, 0.22, 0.52)
+            g.add_color_stop_rgb(0.55, 0.10, 0.38, 0.78)
+            g.add_color_stop_rgb(1.0, 0.18, 0.58, 0.92)
+            ctx.set_source(g); ctx.paint()
+            # Viewfinder corners + camera body/lens, drawn in flat white.
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.92)
+            ctx.set_line_width(max(2.0, min(w, h) * 0.018))
+            ctx.set_line_cap(cairo.LINE_CAP_BUTT)
+            m = min(w, h) * 0.15
+            arm = min(w, h) * 0.16
+            x0, y0, x1, y1 = m, m, w - m, h - m
+            for cx_, cy_, sx_, sy_ in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
+                ctx.move_to(cx_ + sx_ * arm, cy_)
+                ctx.line_to(cx_, cy_)
+                ctx.line_to(cx_, cy_ + sy_ * arm)
+                ctx.stroke()
+            cx_, cy_ = w * 0.62, h * 0.47
+            cw_, ch_ = min(w, h) * 0.25, min(w, h) * 0.17
+            ctx.new_sub_path()
+            r = min(w, h) * 0.035
+            ctx.arc(cx_ + cw_ / 2 - r, cy_ - ch_ / 2 + r, r, -math.pi / 2, 0)
+            ctx.arc(cx_ + cw_ / 2 - r, cy_ + ch_ / 2 - r, r, 0, math.pi / 2)
+            ctx.arc(cx_ - cw_ / 2 + r, cy_ + ch_ / 2 - r, r, math.pi / 2, math.pi)
+            ctx.arc(cx_ - cw_ / 2 + r, cy_ - ch_ / 2 + r, r, math.pi, 3 * math.pi / 2)
+            ctx.close_path()
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.94); ctx.fill()
+            ctx.set_source_rgba(0.10, 0.36, 0.76, 0.96)
+            ctx.arc(cx_, cy_, min(cw_, ch_) * 0.31, 0, math.tau); ctx.fill()
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.96)
+            ctx.arc(cx_, cy_, min(cw_, ch_) * 0.15, 0, math.tau); ctx.fill()
+            # Shutter flash dot.
+            ctx.set_source_rgba(1.0, 0.78, 0.28, 0.95)
+            ctx.arc(cx_ + cw_ * 0.55, cy_ - ch_ * 0.62, min(w, h) * 0.025, 0, math.tau); ctx.fill()
         elif key == "login":
             g = cairo.LinearGradient(0, 0, w, h)
             g.add_color_stop_rgb(0.0, 0.18, 0.22, 0.62)
@@ -1026,17 +1061,19 @@ class ControlPanel:
                                            lambda: self.show_page("dashboard"), lsize=64)
         self.home_tiles["monitor"] = add("monitor", "extra monitor", 2, 0, 2, 1,
                                          lambda: self.show_page("monitor"), lsize=42)
-        self.home_tiles["log"] = add("log", "log", 4, 0, 1, 2,
-                                     lambda: self.show_page("log"), lsize=48)
         self.home_tiles["stats"] = add("stats", "stats", 2, 1, 2, 1,
                                        lambda: self.show_page("stats"), lsize=42)
+        self.home_tiles["screenshot"] = add("screenshot", "screenshot", 4, 0, 2, 1,
+                                            self._take_screenshot, lsize=42)
+        self.home_tiles["log"] = add("log", "log", 4, 1, 2, 1,
+                                     lambda: self.show_page("log"), lsize=42)
         self.home_tiles["themes"] = add("themes", "themes", 0, 2, 1, 1,
                                         lambda: self.show_page("themes"), lsize=36)
         self.home_tiles["brightness"] = add("brightness", "brightness", 1, 2, 1, 1,
                                             lambda: self.show_page("dashboard"), lsize=36)
         self.home_tiles["config"] = add("config", "config folder", 2, 2, 1, 1, self._open_folder, lsize=36)
         self.home_tiles["topbar"] = add("topbar", "top bar", 3, 2, 1, 1, self._install_topbar, lsize=36)
-        self.home_tiles["login"] = add("login", "start at login", 4, 2, 1, 1,
+        self.home_tiles["login"] = add("login", "start at login", 4, 2, 2, 1,
                                        self._toggle_autostart_from_tile,
                                        lambda: "on" if self._autostart else "off", lsize=36)
         self.autostart_tile = self.home_tiles["login"]
@@ -2094,6 +2131,49 @@ class ControlPanel:
             self.home_tiles["brightness"].art.queue_draw()
 
     # -- misc actions ------------------------------------------------------
+    def _take_screenshot(self) -> None:
+        from .core.paths import screenshot_request_path, screenshot_result_path
+        if not _is_active():
+            self.msg.set_text("service is stopped — start it to take a screenshot")
+            return
+        req_path = screenshot_request_path()
+        res_path = screenshot_result_path()
+        rid = f"{int(time.time() * 1000)}-{os.getpid()}"
+        try:
+            req_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = req_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"id": rid, "requested": time.time()}), encoding="utf-8")
+            os.replace(tmp, req_path)
+        except Exception as exc:
+            self.msg.set_text(f"screenshot failed: {exc}")
+            return
+        self.msg.set_text("capturing wigidash screenshot…")
+        deadline = time.monotonic() + 4.0
+
+        def poll() -> bool:
+            if res_path.exists():
+                try:
+                    res = json.loads(res_path.read_text(encoding="utf-8"))
+                except Exception:
+                    res = {}
+                if res.get("id") == rid:
+                    if res.get("ok"):
+                        path = Path(str(res.get("path") or ""))
+                        try:
+                            shown = "~/" + str(path.relative_to(Path.home()))
+                        except Exception:
+                            shown = str(path)
+                        self.msg.set_text(f"screenshot saved · {shown}")
+                    else:
+                        self.msg.set_text(f"screenshot failed · {res.get('error') or 'unknown error'}")
+                    return False
+            if time.monotonic() >= deadline:
+                self.msg.set_text("screenshot timed out — is the service running?")
+                return False
+            return True
+
+        self.GLib.timeout_add(120, poll)
+
     def _open_folder(self) -> None:
         try:
             subprocess.Popen(["xdg-open", str(Path(self.info["config"]).parent)])
