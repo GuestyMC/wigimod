@@ -1,0 +1,83 @@
+diff --git a/src/remote-desktop.c b/src/remote-desktop.c
+index 5f43f2b..3c042a6 100644
+--- a/src/remote-desktop.c
++++ b/src/remote-desktop.c
+@@ -862,7 +862,7 @@ check_notify (XdpSession *session,
+ 
+ static gboolean
+ check_position (XdpSession *session,
+-                uint32_t stream,
++                uint32_t node_id,
+                 double x,
+                 double y)
+ {
+@@ -874,11 +874,16 @@ check_position (XdpSession *session,
+       ScreenCastStream *stream = l->data;
+       int32_t width, height;
+ 
+-      screen_cast_stream_get_size (stream, &width, &height);
++      if (screen_cast_stream_get_pipewire_node_id (stream) != node_id)
++        continue;
+ 
+-      if (x >= 0.0 && x < width &&
+-          y >= 0.0 && y < height)
++      if (!screen_cast_stream_has_size (stream))
+         return TRUE;
++
++      screen_cast_stream_get_size (stream, &width, &height);
++
++      return x >= 0.0 && x < width &&
++             y >= 0.0 && y < height;
+     }
+ 
+   return FALSE;
+diff --git a/src/screen-cast.c b/src/screen-cast.c
+index 37af85e..38fab19 100644
+--- a/src/screen-cast.c
++++ b/src/screen-cast.c
+@@ -70,6 +70,7 @@ struct _ScreenCastStream
+   uint32_t id;
+   int32_t width;
+   int32_t height;
++  gboolean has_size;
+ };
+ 
+ G_DEFINE_TYPE_WITH_CODE (ScreenCast, screen_cast,
+@@ -744,6 +745,12 @@ open_pipewire_screen_cast_remote (const char *app_id,
+   return remote;
+ }
+ 
++gboolean
++screen_cast_stream_has_size (ScreenCastStream *stream)
++{
++  return stream->has_size;
++}
++
+ void
+ screen_cast_stream_get_size (ScreenCastStream *stream,
+                              int32_t *width,
+@@ -773,8 +780,9 @@ collect_screen_cast_stream_data (GVariantIter *streams_iter)
+ 
+       stream = g_new0 (ScreenCastStream, 1);
+       stream->id = stream_id;
+-      g_variant_lookup (stream_options, "size", "(ii)",
+-                        &stream->width, &stream->height);
++      stream->has_size =
++        g_variant_lookup (stream_options, "size", "(ii)",
++                          &stream->width, &stream->height);
+ 
+       streams = g_list_prepend (streams, stream);
+     }
+diff --git a/src/screen-cast.h b/src/screen-cast.h
+index 34c25c3..1392bd8 100644
+--- a/src/screen-cast.h
++++ b/src/screen-cast.h
+@@ -29,6 +29,8 @@ typedef struct _ScreenCastStream ScreenCastStream;
+ 
+ uint32_t screen_cast_stream_get_pipewire_node_id (ScreenCastStream *stream);
+ 
++gboolean screen_cast_stream_has_size (ScreenCastStream *stream);
++
+ void screen_cast_stream_get_size (ScreenCastStream *stream,
+                                   int32_t *width,
+                                   int32_t *height);

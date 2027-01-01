@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "cobalt",
+  "author": "WigiMod",
+  "version": "1.0.0",
+  "accent": "#0050EF",
+  "tile_colors": {},
+  "background_color": "#000000",
+  "tile_opacity": 1.0,
+  "header_size": 78,
+  "font_weight": "light",
+  "glyphs": {}
+}

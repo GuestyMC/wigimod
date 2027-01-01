@@ -1,0 +1,17 @@
+[Unit]
+Description=WigiMod Metro live-tile dashboard (G.SKILL WigiDash)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+Environment=PYTHONUNBUFFERED=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=OMP_NUM_THREADS=1
+ExecStart=/usr/bin/wigimod-run run --rt -c %h/.config/wigimod/dashboard.json --log-file %h/.config/wigimod/wigimod.log
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "canvas": {
+    "width": 1024,
+    "height": 600,
+    "active_inset": 4
+  },
+  "grid": {
+    "cols": 8,
+    "rows": 4,
+    "unit_w": 112,
+    "unit_h": 104,
+    "gutter": 8,
+    "margin_x": 36,
+    "margin_y": 128
+  },
+  "render": {
+    "fps": 60,
+    "show_fps": true,
+    "live_flip": true
+  },
+  "sensors": {
+    "poll_hz": 2.0,
+    "network_interfaces": "auto"
+  },
+  "media": {
+    "poll_hz": 1.0
+  },
+  "content": {
+    "refresh": {
+      "weather_minutes": 20,
+      "feeds_minutes": 10
+    },
+    "weather": {
+      "provider": "metno",
+      "locations": [
+        {
+          "id": "home",
+          "name": "New York",
+          "lat": 40.7185,
+          "lon": -74.0025,
+          "units": "metric"
+        }
+      ]
+    },
+    "feeds": {
+      "sources": [
+        {
+          "id": "bbc",
+          "name": "BBC News",
+          "url": "https://feeds.bbci.co.uk/news/rss.xml"
+        },
+        {
+          "id": "hn",
+          "name": "Hacker News",
+          "url": "https://hnrss.org/frontpage"
+        },
+        {
+          "id": "verge",
+          "name": "The Verge",
+          "url": "https://www.theverge.com/rss/index.xml"
+        }
+      ]
+    }
+  },
+  "browser": {
+    "home": "https://duckduckgo.com/"
+  },
+  "input": {
+    "poll_ms": 8,
+    "tap_max_ms": 900,
+    "tap_slop_px": 34,
+    "swipe_min_px": 70,
+    "lift_grace_ms": 90
+  },
+  "display": {
+    "brightness": 100,
+    "transition": {
+      "open": 2,
+      "back": 3,
+      "page": 0,
+      "page_reverse": 1
+    },
+    "device_push_hz": 30
+  },
+  "pages": [
+    {
+      "id": "desktop",
+      "title": "Desktop",
+      "kind": "mirror",
+      "mirror": {
+        "fps": 30,
+        "fit": "contain",
+        "source": "portal"
+      }
+    },
+    {
+      "id": "start",
+      "title": "start",
+      "kind": "tiles",
+      "tiles": [
+        {
+          "id": "cpu",
+          "type": "cpu",
+          "col": 0,
+          "row": 0,
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "gpu",
+          "type": "gpu",
+          "col": 2,
+          "row": 0,
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "browser",
+          "type": "browser",
+          "col": 4,
+          "row": 0,
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "clock",
+          "type": "clock",
+          "col": 6,
+          "row": 0,
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "ram",
+          "type": "ram",
+          "col": 0,
+          "row": 2,
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "net",
+          "type": "network",
+          "col": 2,
+          "row": 2,
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "media",
+          "type": "media",
+          "col": 4,
+          "row": 2,
+          "cols": 4,
+          "rows": 2
+        }
+      ],
+      "unpinned": []
+    },
+    {
+      "id": "world",
+      "title": "world",
+      "kind": "tiles",
+      "tiles": [
+        {
+          "id": "weather",
+          "type": "weather",
+          "col": 0,
+          "row": 0,
+          "cols": 4,
+          "rows": 2,
+          "options": {
+            "location": "home"
+          }
+        },
+        {
+          "id": "news-bbc",
+          "type": "rss",
+          "col": 4,
+          "row": 0,
+          "cols": 2,
+          "rows": 2,
+          "options": {
+            "source": "bbc"
+          }
+        },
+        {
+          "id": "news-hn",
+          "type": "rss",
+          "col": 6,
+          "row": 0,
+          "cols": 2,
+          "rows": 2,
+          "options": {
+            "source": "hn"
+          }
+        },
+        {
+          "id": "weather-wide",
+          "type": "weather",
+          "col": 0,
+          "row": 2,
+          "cols": 4,
+          "rows": 2,
+          "options": {
+            "location": "home"
+          }
+        },
+        {
+          "id": "clock-world",
+          "type": "clock",
+          "col": 4,
+          "row": 2,
+          "cols": 4,
+          "rows": 2
+        }
+      ],
+      "unpinned": []
+    }
+  ],
+  "theme": {
+    "preset": "colorful",
+    "background": "#000000",
+    "accent": "#0050EF",
+    "tiles": "colorful",
+    "tile_colors": {
+      "cpu": "#1BA1E2",
+      "gpu": "#D80073",
+      "ram": "#AA00FF",
+      "network": "#A4C400",
+      "clock": "#FA6800",
+      "media": "#A20025",
+      "weather": "#00ABA9",
+      "rss": "#F0A30A",
+      "sensor": "#F0A30A",
+      "browser": "#0050EF"
+    },
+    "tile_opacity": 1.0,
+    "header_size": 78,
+    "font_weight": "light"
+  },
+  "status": {
+    "height": 30,
+    "time_right": true
+  },
+  "clock": {
+    "hour12": false
+  }
+}

@@ -1,0 +1,2 @@
+#!/bin/sh
+PYTHONPATH=/usr/lib/wigimod${PYTHONPATH:+:$PYTHONPATH} exec /usr/bin/python3 -m wigimod.gui "$@"

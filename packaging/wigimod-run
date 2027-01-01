@@ -1,0 +1,6 @@
+#!/bin/sh
+mkdir -p "$HOME/.config/wigimod"
+if [ ! -f "$HOME/.config/wigimod/dashboard.json" ]; then
+  cp /usr/lib/wigimod/config/dashboard.json "$HOME/.config/wigimod/dashboard.json"
+fi
+exec /usr/bin/wigimod "$@"

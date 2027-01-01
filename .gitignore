@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+packaging/rpmbuild/
+# transient test outputs; deliverable proof files live in artifacts/
+artifacts/*.tmp
+artifacts/devtest*
+artifacts/preview-test.png
+/tmp/
+packaging/windows/.cache/
+packaging/windows/stage/*
+!packaging/windows/stage/README-Windows.txt
+packaging/windows/**/bin/
+packaging/windows/**/obj/

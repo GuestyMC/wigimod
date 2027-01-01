@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WigiMod Control Panel
+Comment=Control the WigiMod WigiDash dashboard and customize its layout
+Exec=wigimod-gui
+Icon=wigimod
+Terminal=false
+Categories=Utility;Settings;HardwareSettings;
+StartupNotify=true

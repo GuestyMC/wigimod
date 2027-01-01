@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#7c3aed"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">W</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#0050EF"/>
+  <path d="M58.9 71.7 L96 184.3 L128 120.3 L160 184.3 L197.1 71.7"
+        fill="none" stroke="#FFFFFF" stroke-width="24.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

@@ -1,0 +1,18 @@
+[Unit]
+Description=WigiMod Metro live-tile dashboard (G.SKILL WigiDash)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# Adjust WorkingDirectory if the repository lives elsewhere.
+WorkingDirectory=%h/wigimod
+Environment=PYTHONUNBUFFERED=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=OMP_NUM_THREADS=1
+ExecStart=%h/wigimod/.venv/bin/python-rt -m wigimod run --rt -c config/dashboard.json --log-file artifacts/wigimod.log --metrics artifacts/wigimod-service.json
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

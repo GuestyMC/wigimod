@@ -1,0 +1,61 @@
+23:11:17 INFO    wigimod: WigiMod starting: config=/home/guesty/.t3/projects/wigimod/config/dashboard.json device=wigidash-usb mode=live
+23:11:17 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 4}
+23:11:17 INFO    wigimod.wigidash: WigiDash connected: firmware=WigiDash-1.0_20241006_1755 uid=1f0049000f51323531373132 (exclusive interface claim)
+23:11:17 INFO    wigimod.touch: WigiDash touch polling started
+23:11:17 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=4, 1 changed band(s), 1202944 bytes)
+23:11:22 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=30.0 fps/4.52 MB/s page=0 bytes=40243760 scene=dash:start
+23:11:27 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=31.0 fps/5.05 MB/s page=0 bytes=77409040 scene=dash:start
+23:11:32 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=30.0 fps/6.25 MB/s page=0 bytes=116508784 scene=dash:start
+23:11:37 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=30.0 fps/4.90 MB/s page=0 bytes=160538160 scene=dash:start
+23:11:42 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=30.0 fps/7.70 MB/s page=0 bytes=205902560 scene=dash:start
+23:11:43 INFO    wigimod.engine: scripted tap at 26.50s
+23:11:43 INFO    wigimod.engine: scene detail {'tile': 'cpu', 'type': 'cpu', 'transition': 2}
+23:11:43 INFO    wigimod.wigidash: scene 'detail:1:cpu:cpu' -> hardware page 1 (single framebuffer, transition=2, 1 changed band(s), 1202944 bytes)
+23:11:45 INFO    wigimod.engine: scripted swipe_right at 28.60s
+23:11:45 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 3}
+23:11:45 INFO    wigimod.engine: scene back {'tile': 'cpu', 'transition': 3}
+23:11:45 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=3, 6 changed band(s), 883920 bytes)
+23:11:47 INFO    wigimod.engine: scripted tap at 29.80s
+23:11:47 INFO    wigimod.engine: scene detail {'tile': 'gpu', 'type': 'gpu', 'transition': 2}
+23:11:47 INFO    wigimod.wigidash: scene 'detail:2:gpu:gpu' -> hardware page 1 (single framebuffer, transition=2, 1 changed band(s), 1154176 bytes)
+23:11:47 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=30.0 fps/7.70 MB/s page=1 bytes=240121440 scene=detail:2:gpu:gpu
+23:11:49 INFO    wigimod.engine: scripted swipe_right at 31.80s
+23:11:49 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 3}
+23:11:49 INFO    wigimod.engine: scene back {'tile': 'gpu', 'transition': 3}
+23:11:49 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=3, 5 changed band(s), 524256 bytes)
+23:11:50 INFO    wigimod.engine: scripted tap at 33.00s
+23:11:50 INFO    wigimod.engine: scene detail {'tile': 'ram', 'type': 'ram', 'transition': 2}
+23:11:50 INFO    wigimod.wigidash: scene 'detail:3:ram:ram' -> hardware page 1 (single framebuffer, transition=2, 1 changed band(s), 1154176 bytes)
+23:11:52 INFO    wigimod.engine: scripted swipe_right at 34.90s
+23:11:52 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 3}
+23:11:52 INFO    wigimod.engine: scene back {'tile': 'ram', 'transition': 3}
+23:11:52 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=3, 6 changed band(s), 885952 bytes)
+23:11:52 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=29.0 fps/4.83 MB/s page=0 bytes=261185152 scene=dash:start
+23:11:53 INFO    wigimod.engine: scripted tap at 36.10s
+23:11:53 INFO    wigimod.engine: scene detail {'tile': 'net', 'type': 'network', 'transition': 2}
+23:11:53 INFO    wigimod.wigidash: scene 'detail:4:network:net' -> hardware page 1 (single framebuffer, transition=2, 1 changed band(s), 1154176 bytes)
+23:11:55 INFO    wigimod.engine: scripted swipe_right at 38.00s
+23:11:55 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 3}
+23:11:55 INFO    wigimod.engine: scene back {'tile': 'net', 'transition': 3}
+23:11:55 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=3, 5 changed band(s), 1020064 bytes)
+23:11:56 INFO    wigimod.engine: scripted tap at 39.20s
+23:11:56 INFO    wigimod.engine: scene detail {'tile': 'media', 'type': 'media', 'transition': 2}
+23:11:56 INFO    wigimod.wigidash: scene 'detail:5:media:media' -> hardware page 1 (single framebuffer, transition=2, 1 changed band(s), 1154176 bytes)
+23:11:57 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=30.0 fps/2.39 MB/s page=1 bytes=284047184 scene=detail:5:media:media
+23:11:58 INFO    wigimod.engine: scripted swipe_right at 41.20s
+23:11:58 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 3}
+23:11:58 INFO    wigimod.engine: scene back {'tile': 'media', 'transition': 3}
+23:11:58 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=3, 8 changed band(s), 745744 bytes)
+23:11:59 INFO    wigimod.engine: scripted tap at 42.40s
+23:11:59 INFO    wigimod.engine: scene detail {'tile': 'clock', 'type': 'clock', 'transition': 2}
+23:11:59 INFO    wigimod.wigidash: scene 'detail:6:clock:clock' -> hardware page 1 (single framebuffer, transition=2, 1 changed band(s), 1154176 bytes)
+23:12:01 INFO    wigimod.engine: scripted swipe_right at 44.60s
+23:12:01 INFO    wigimod.engine: scene dashboard {'page': 'start', 'transition': 3}
+23:12:01 INFO    wigimod.engine: scene back {'tile': 'clock', 'transition': 3}
+23:12:01 INFO    wigimod.wigidash: scene 'dash:start' -> hardware page 0 (single framebuffer, transition=3, 6 changed band(s), 991616 bytes)
+23:12:02 INFO    wigimod.engine: 60fps loop: render=60.00 fps tx=29.0 fps/9.57 MB/s page=0 bytes=319818512 scene=dash:start
+23:12:04 INFO    wigimod.engine: recording window closed; encoder is finishing in the background
+23:12:04 INFO    wigimod.engine: recording finalized: {'frames': 1320, 'dropped': 0, 'error': None, 'path': 'artifacts/wigimod-60fps.mp4'}
+23:12:04 INFO    wigimod.engine: engine stopped: frames=2821 duration=47.02s
+23:12:04 INFO    wigimod: metrics written to artifacts/wigimod-60fps.json
+23:12:04 INFO    wigimod: summary: render=60.01 fps (1s min=60.0 max=60.64), p95=16.667 ms, dropped=0; tx=28.62 fps/7.145 MB/s; connected=True; recording={'frames': 1320, 'dropped': 0, 'error': None, 'path': 'artifacts/wigimod-60fps.mp4'}

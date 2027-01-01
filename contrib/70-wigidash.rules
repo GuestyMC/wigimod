@@ -1,0 +1,6 @@
+# G.SKILL WigiDash (28da:ef01) and update mode (28da:ef02).
+# Install: sudo cp contrib/70-wigidash.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload-rules
+#          sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=28da
+SUBSYSTEM=="usb", ATTR{idVendor}=="28da", ATTR{idProduct}=="ef01", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="28da", ATTR{idProduct}=="ef02", MODE="0660", TAG+="uaccess"
