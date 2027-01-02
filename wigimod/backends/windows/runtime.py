@@ -10,7 +10,7 @@ from ...platforms.sensors import SensorService
 from .content_provider import WindowsContentProvider
 from .media import WindowsMediaProvider
 from .sensors import WindowsSensorProvider
-from .webpage_loader import ChromiumPageLoader
+from .webpage_loader import WebKitPageLoader
 
 log = logging.getLogger("wigimod.windows.runtime")
 
@@ -30,7 +30,7 @@ def build_browser_loader(*, enabled: bool = True):
     if not enabled:
         return None
     try:
-        return ChromiumPageLoader(cache_dir=cache_dir() / "pages")
+        return WebKitPageLoader(cache_dir=cache_dir() / "pages")
     except Exception as exc:
         log.warning("Windows webpage renderer unavailable: %s", exc)
         return None

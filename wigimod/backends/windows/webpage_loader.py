@@ -1,11 +1,10 @@
-"""Windows Chromium/Edge webpage renderer for the on-device IE view.
+"""Windows Playwright WebKit webpage renderer for the on-device IE view.
 
-The implementation is shared with the Linux backend (headless Chromium
-screenshot -> PNG decode -> BGRx) and uses Windows browser discovery / process
-flags from :mod:`wigimod.backends.linux.webpage_loader`.
+The persistent WebKit implementation is shared with the Linux backend; this
+module supplies the Windows-facing re-exports.
 """
 from __future__ import annotations
 
-from ..linux.webpage_loader import ChromiumPageLoader, PAGE_H, PAGE_W, _find_browser
+from ..linux.webpage_loader import WebKitPageLoader, PAGE_H, PAGE_W, find_webkit_browser
 
-__all__ = ["ChromiumPageLoader", "PAGE_W", "PAGE_H", "_find_browser"]
+__all__ = ["WebKitPageLoader", "PAGE_W", "PAGE_H", "find_webkit_browser"]

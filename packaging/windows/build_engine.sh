@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Assemble the self-contained Windows engine runtime for the WigiMod widget.
-# Downloads CPython embeddable + binary wheels, copies the portable WigiMod
-# Python package, fonts, themes and config.  Requires network on first run.
+# Downloads CPython embeddable + binary wheels + Playwright WebKit browser,
+# copies the portable WigiMod Python package, fonts, themes and config.
+# Requires network on first run.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -18,13 +19,33 @@ if [ ! -f "$PYZIP" ]; then
   mv "$PYZIP.tmp" "$PYZIP"
 fi
 WHEELDIR="$CACHE/wheels-$PY_ABI"
-if [ ! -f "$WHEELDIR/.complete" ]; then
+if [ ! -f "$WHEELDIR/.complete-playwright" ] || ! ls "$WHEELDIR"/playwright-*.whl >/dev/null 2>&1; then
+  rm -rf "$WHEELDIR"
   mkdir -p "$WHEELDIR"
   echo "==> downloading Windows wheels"
   "$ROOT/.venv/bin/pip" download --only-binary=:all: \
     --platform win_amd64 --python-version "$PY_ABI" --implementation cp --abi "cp$PY_ABI" \
-    --dest "$WHEELDIR" numpy Pillow pycairo pyusb
-  touch "$WHEELDIR/.complete"
+    --dest "$WHEELDIR" numpy Pillow pycairo pyusb "playwright==1.66.1"
+  touch "$WHEELDIR/.complete-playwright"
+fi
+WEBKIT_REV="${WIGIMOD_WEBKIT_REV:-2413}"
+WEBKIT_ZIP="$CACHE/webkit-$WEBKIT_REV-win64.zip"
+if [ ! -f "$WEBKIT_ZIP" ]; then
+  echo "==> downloading Playwright WebKit $WEBKIT_REV (Windows x64)"
+  for url in \
+    "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/$WEBKIT_REV/webkit-win64.zip" \
+    "https://playwright.azureedge.net/builds/webkit/$WEBKIT_REV/webkit-win64.zip" \
+    "https://cdn.playwright.dev/builds/webkit/$WEBKIT_REV/webkit-win64.zip"; do
+    if curl -fL --retry 3 --max-time 600 -o "$WEBKIT_ZIP.tmp" "$url"; then
+      mv "$WEBKIT_ZIP.tmp" "$WEBKIT_ZIP"
+      break
+    fi
+    rm -f "$WEBKIT_ZIP.tmp"
+  done
+fi
+if [ ! -f "$WEBKIT_ZIP" ]; then
+  echo "error: could not download Playwright WebKit $WEBKIT_REV" >&2
+  exit 1
 fi
 rm -rf "$OUT"
 mkdir -p "$OUT/Lib/site-packages"
@@ -60,7 +81,9 @@ PY
 cp -a "$ROOT/wigimod" "$OUT/wigimod"
 cp -a "$ROOT/assets" "$OUT/assets"
 cp -a "$ROOT/themes" "$OUT/themes"
-mkdir -p "$OUT/config"
+mkdir -p "$OUT/config" "$OUT/playwright-browsers/webkit-$WEBKIT_REV"
+unzip -q "$WEBKIT_ZIP" -d "$OUT/playwright-browsers/webkit-$WEBKIT_REV"
+: > "$OUT/playwright-browsers/webkit-$WEBKIT_REV/INSTALLATION_COMPLETE"
 cp -a "$ROOT/config/dashboard-2page.example.json" "$ROOT/config/dashboard.default.json" "$OUT/config/"
 cp "$ROOT/config/dashboard.default.json" "$OUT/config/dashboard.json"
 find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} +

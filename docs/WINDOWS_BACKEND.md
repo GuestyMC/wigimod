@@ -3,8 +3,8 @@
 WigiMod runs on Windows 10/11 as a **5×4 WigiDash Manager widget** that hosts
 the same Python/Cairo 60 fps dashboard engine used on Linux, plus a Win32
 control panel for configuration. The installer is self-contained: it bundles
-the widget DLL, CPython 3.12 embeddable, numpy/Pillow/pycairo/pyusb, fonts,
-themes and the WigiMod Python package.
+the widget DLL, CPython 3.12 embeddable, numpy/Pillow/pycairo/pyusb,
+Playwright/WebKit, fonts, themes and the WigiMod Python package.
 
 ```
 WigiDash Manager ── IWidgetObject/IWidgetInstance ──▶ WigiModWidget DLL (C#)
@@ -19,7 +19,7 @@ WigiDash Manager ── IWidgetObject/IWidgetInstance ──▶ WigiModWidget DL
 ## Install layout
 
 `packaging/windows/build_windows.sh` builds all pieces and
-`dist/WigiMod-Setup-1.0.2.exe` installs:
+`dist/WigiMod-Setup-1.1.0.exe` installs:
 
 ```
 %APPDATA%\G.SKILL\WigiDashManager\Widgets\7d2e2b7e-6f6e-4d1e-9f2a-3a6c1f0b9a11\
@@ -27,7 +27,9 @@ WigiDash Manager ── IWidgetObject/IWidgetInstance ──▶ WigiModWidget DL
   preview_5x4.png / thumb.png                Manager preview art
   default-dashboard.json                     default config template
   engine\python.exe                          CPython 3.12 embeddable
-  engine\Lib\site-packages\                  numpy, Pillow, pycairo, pyusb
+  engine\Lib\site-packages\                  numpy, Pillow, pycairo, pyusb,
+                                               Playwright + greenlet
+  engine\playwright-browsers\webkit-2413\    bundled headless Playwright WebKit
   engine\wigimod\                            portable core (no Linux imports)
   engine\assets\fonts, engine\themes\        bundled Selawik fonts and themes
   engine\LICENSE, THIRD_PARTY_NOTICES.md     open-source license notices
@@ -90,10 +92,13 @@ engine process, unsubscribe sensors and stop monitoring HWiNFO items.
 
 - **Content and on-device browser:** `WindowsContentProvider` is the same
   stdlib MET Norway/RSS network provider and cache as Linux (cache under
-  `%LOCALAPPDATA%\WigiMod\cache`). `ChromiumPageLoader` finds Chrome/Edge under
-  `Program Files`, `Program Files (x86)` or `%LOCALAPPDATA%`, runs headless with
-  `CREATE_NO_WINDOW`, decodes screenshots with Pillow and caches under
-  `%LOCALAPPDATA%\WigiMod\cache\pages`. The layout includes a dedicated
+  `%LOCALAPPDATA%\WigiMod\cache`). `WebKitPageLoader` (shared with Linux)
+  runs a persistent headless Playwright WebKit page using the bundled
+  `engine\playwright-browsers\webkit-2413` runtime; the worker thread owns one
+  browser context/page, keeps cookies and storage in
+  `%LOCALAPPDATA%\WigiMod\cache\webkit-profile` across requests and service
+  restarts, extracts DOM text-field hit boxes, decodes screenshots with Pillow
+  and caches them under `%LOCALAPPDATA%\WigiMod\cache\pages`. The layout includes a dedicated
   **Browser** page/tab (`kind: "browser"`, listed in the device pivot as
   `browser` next to start/world/desktop) plus a **Browser** tile on Start;
   both open the on-device IE view at the startup `browser.home` (blank opens
@@ -103,9 +108,8 @@ engine process, unsubscribe sensors and stop monitoring HWiNFO items.
   ends), Home returns to the WigiMod Start screen, and tabs/keyboard support
   works from Widget clicks; page scroll uses SwipeUp/SwipeDown. Tapping a
   detected webpage text field opens the on-screen keyboard; non-field taps
-  and scroll drags do not. Chromium renders with a standard Chrome UA,
-  automation-control suppression, a persistent profile and a short
-  virtual-time budget for Cloudflare-style JS checks.
+  and scroll drags do not. WebKit renders with its native user-agent, a
+  persistent profile and a short settle window for JS-rendered content.
 
 - **Fonts/themes:** `load_fonts()` registers bundled Selawik faces process-wide
   with GDI `AddFontResourceExW(FR_PRIVATE)`; Cairo's Win32 backend resolves
@@ -171,8 +175,8 @@ packaging/windows/build_windows.sh
 
 It compiles `wigimod-gui.exe`, builds `7d2e...dll` against
 `WigiDashWidgetFrameworkStub/` (or pass `FRAMEWORK_DLL=...` to compile against
-the real Manager DLL), stages the CPython 3.12 embeddable engine and wheels,
-then builds `dist/WigiMod-Setup-1.0.2.exe`. The build copies the MIT
+the real Manager DLL), stages the CPython 3.12 embeddable engine, wheels and Playwright WebKit,
+then builds `dist/WigiMod-Setup-1.1.0.exe`. The build copies the MIT
 `LICENSE` and `THIRD_PARTY_NOTICES.md` into both the installer and the staged
 engine.
 

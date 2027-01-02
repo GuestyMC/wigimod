@@ -1,133 +1,169 @@
-"""Headless Chromium webpage renderer used by the on-device IE detail view.
+"""Persistent headless Playwright WebKit renderer for the on-device IE view.
 
-Each request runs ``chromium --headless=new --screenshot`` in a background
-thread at the WigiDash page width and a tall viewport, then decodes the PNG to
-raw BGRx pixels for Cairo.  Requests are cancellable/coalesced, results are
-cached in memory, and nothing ever touches the render thread or the user's
-visible desktop.
+A dedicated worker thread owns one Playwright instance, one persistent WebKit
+browser context (profile under ``<cache>/webkit-profile``) and one reusable
+page.  Requests navigate that persistent page at the WigiDash page width and a
+tall viewport, query DOM text-field hit boxes, and decode viewport PNG
+screenshots to raw BGRx pixels for Cairo.  Requests are cancellable/coalesced,
+cookie/cache state survives service restarts, and nothing touches the render
+thread or the user's visible desktop.
 """
 from __future__ import annotations
 
 import hashlib
+import importlib.util
+import io
 import json
 import os
-import re
 from pathlib import Path
-import shutil
-import signal
-import subprocess
-import tempfile
+import sys
 import threading
 import time
 
 from ...platforms.browser import PageLoader, PageSnapshot
-from ...platforms.webpage_meta import extract_text_fields
 
 PAGE_W = 1016
 PAGE_H = 2400
 MAX_MEMORY_PAGES = 3
-_UA_CACHE: dict[str, str] = {}
+_CACHE_ENGINE = "webkit"
+
+_FIELDS_JS = r"""
+(() => {
+  const out = [];
+  const els = document.querySelectorAll('input,textarea,select,[contenteditable="true"],[contenteditable=""]');
+  const usableTypes = new Set(['text','search','email','url','tel','password','number','date','datetime-local','month','week','time']);
+  for (const e of els) {
+    const tag = (e.tagName || '').toLowerCase();
+    const type = String(e.getAttribute('type') || (e.type || '')).toLowerCase();
+    let usable = false;
+    if (tag === 'textarea' || tag === 'select') usable = true;
+    else if (e.isContentEditable) usable = true;
+    else if (tag === 'input') usable = usableTypes.has(type || 'text');
+    if (!usable) continue;
+    const s = getComputedStyle(e);
+    if (!s || s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) continue;
+    if (e.disabled || e.readOnly) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 16 || r.height < 14) continue;
+    if (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) continue;
+    out.push([r.left, r.top, r.width, r.height]);
+    if (out.length >= 64) break;
+  }
+  return out;
+})()
+"""
 
 
-def _browser_user_agent(browser: str) -> str:
-    if browser in _UA_CACHE:
-        return _UA_CACHE[browser]
-    major = "120"
-    try:
-        proc = subprocess.run([browser, "--version"], capture_output=True, text=True, timeout=4)
-        m = re.search(r"(\d+)\.\d+\.\d+\.\d+", (proc.stdout or proc.stderr or ""))
-        if m:
-            major = m.group(1)
-    except Exception:
-        pass
-    if os.name == "nt":
-        ua = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-              f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36")
-    else:
-        ua = (f"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-              f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36")
-    _UA_CACHE[browser] = ua
-    return ua
+def _package_root() -> Path:
+    # .../<root>/wigimod/backends/linux/webpage_loader.py
+    return Path(__file__).resolve().parents[3]
 
 
-def _find_browser() -> str | None:
-    names = ["chromium-browser", "chromium", "google-chrome", "google-chrome-stable",
-             "chrome", "chrome.exe", "msedge", "msedge.exe", "chromium.exe"]
-    for name in names:
-        path = shutil.which(name)
-        if path:
-            return path
-    if os.name == "nt":
-        roots = [
-            os.environ.get("PROGRAMFILES", r"C:\Program Files"),
-            os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
-            os.environ.get("LOCALAPPDATA", ""),
-        ]
-        rels = [
-            r"Google\Chrome\Application\chrome.exe",
-            r"Microsoft\Edge\Application\msedge.exe",
-            r"Chromium\Application\chrome.exe",
-        ]
-        for root in roots:
-            if not root:
-                continue
-            for rel in rels:
-                cand = Path(root) / rel
-                if cand.is_file():
-                    return str(cand)
+def _configure_playwright_environment() -> Path | None:
+    """Point Playwright at bundled browsers and skip Ubuntu host validation."""
+    os.environ.setdefault("PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS", "1")
+    bundled = _package_root() / "playwright-browsers"
+    if (not os.environ.get("PLAYWRIGHT_BROWSERS_PATH") and bundled.is_dir()
+            and any(bundled.glob("webkit-*"))):
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(bundled)
+        return bundled
+    if os.environ.get("PLAYWRIGHT_BROWSERS_PATH") == str(bundled):
+        return bundled
     return None
 
 
-def _popen_kwargs() -> dict:
+def _webkit_revision() -> str | None:
+    try:
+        spec = importlib.util.find_spec("playwright")
+        if spec is None or not spec.origin:
+            return None
+        browsers_json = Path(spec.origin).parent / "driver" / "package" / "browsers.json"
+        data = json.loads(browsers_json.read_text(encoding="utf-8"))
+        for item in data.get("browsers", []):
+            if item.get("name") == "webkit" and item.get("revision"):
+                return str(item["revision"])
+    except Exception:
+        pass
+    return None
+
+
+def _playwright_browsers_dir() -> Path:
+    _configure_playwright_environment()
+    env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    if env and env != "0":
+        return Path(env).expanduser()
+    bundled = _package_root() / "playwright-browsers"
+    if bundled.is_dir() and any(bundled.glob("webkit-*")):
+        return bundled
     if os.name == "nt":
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        return {"creationflags": flags}
-    return {"start_new_session": True}
+        base = os.environ.get("LOCALAPPDATA")
+        if not base:
+            base = str(Path.home() / "AppData" / "Local")
+        return Path(base) / "ms-playwright"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "ms-playwright"
+    return Path.home() / ".cache" / "ms-playwright"
 
 
-def _kill_process_tree(proc: subprocess.Popen, *, force: bool) -> None:
-    if proc.poll() is not None:
-        return
-    try:
-        if os.name != "nt":
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL if force else signal.SIGTERM)
-            return
-    except Exception:
-        pass
-    try:
-        if force:
-            proc.kill()
-        else:
-            proc.terminate()
-    except Exception:
-        pass
+def find_webkit_browser() -> str | None:
+    """Return the Playwright WebKit launcher path when an install is available."""
+    revision = _webkit_revision()
+    if not revision:
+        return None
+    install = _playwright_browsers_dir() / f"webkit-{revision}"
+    names = ["Playwright.exe"] if os.name == "nt" else ["pw_run.sh"]
+    for name in names:
+        candidate = install / name
+        if candidate.is_file():
+            return str(candidate)
+    return None
 
 
-class ChromiumPageLoader(PageLoader):
+def _normalise_fields(raw: object, width: int, height: int) -> tuple[tuple[float, float, float, float], ...]:
+    fields: list[tuple[float, float, float, float]] = []
+    if isinstance(raw, list):
+        for item in raw:
+            try:
+                x, y, w, h = (float(item[0]), float(item[1]), float(item[2]), float(item[3]))
+            except Exception:
+                continue
+            if w < 16 or h < 14:
+                continue
+            if x >= width or y >= height or x + w <= 0 or y + h <= 0:
+                continue
+            fields.append((round(x, 1), round(y, 1), round(w, 1), round(h, 1)))
+            if len(fields) >= 64:
+                break
+    return tuple(fields)
+
+
+class WebKitPageLoader(PageLoader):
     def __init__(self, width: int = PAGE_W, height: int = PAGE_H, timeout: float = 25.0,
                  cache_dir: str | Path | None = None) -> None:
         self.width = int(width)
         self.height = int(height)
         self.timeout = float(timeout)
-        self.browser = _find_browser()
+        self.browser = find_webkit_browser()
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._states: dict[str, PageSnapshot] = {}
         self._req_id = 0
         self._pending: tuple[int, str, bool] | None = None
-        self._proc: subprocess.Popen | None = None
-        self._current_url = ""
         self._current_id = 0
+        self._current_url = ""
         self._stop = False
         self._thread: threading.Thread | None = None
         self._mem_order: list[str] = []
+        self._pw = None
+        self._context = None
+        self._page = None
         if cache_dir is None:
             from ...core.paths import cache_dir as _cache_root
             cache_dir = _cache_root() / "pages"
         self.cache_dir = Path(cache_dir).expanduser()
-        # Persistent profile keeps Cloudflare/JS challenge clearance cookies
-        # across page loads and service restarts.
-        self._profile_dir = self.cache_dir.parent / "chromium-profile"
+        # Persistent WebKit profile keeps cookies, storage and challenge
+        # clearance across page loads and service restarts.
+        self._profile_dir = self.cache_dir.parent / "webkit-profile"
 
     # -- public API --------------------------------------------------------
     def request(self, url: str, *, force: bool = False) -> int:
@@ -160,18 +196,16 @@ class ChromiumPageLoader(PageLoader):
         with self._lock:
             self._stop = True
             self._pending = None
-            proc = self._proc
             self._cond.notify_all()
-        if proc is not None and proc.poll() is None:
-            _kill_process_tree(proc, force=False)
-        if self._thread is not None:
-            self._thread.join(timeout=2.0)
-            self._thread = None
-        # Keep the persistent Chromium profile (cookies/challenge clearance).
+            thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=3.0)
+        # Keep the persistent WebKit profile (cookies/challenge clearance).
 
     # -- internals ---------------------------------------------------------
     def _ensure_thread_locked(self) -> None:
-        if self._thread is None:
+        if self._thread is None or not self._thread.is_alive():
+            self._stop = False
             self._thread = threading.Thread(target=self._run, name="wigimod-pages", daemon=True)
             self._thread.start()
 
@@ -183,14 +217,14 @@ class ChromiumPageLoader(PageLoader):
         meta_p = self.cache_dir / f"{key}.json"
         bin_p = self.cache_dir / f"{key}.bgrx"
         try:
-            meta = json.loads(meta_p.read_text())
+            meta = json.loads(meta_p.read_text(encoding="utf-8"))
             if meta.get("url") != url or int(meta.get("w", 0)) != self.width:
                 return None
             if time.time() - float(meta.get("ts", 0)) > 6 * 3600:
                 return None
-            # Pre-1.0.1 cache entries lack DOM text-field metadata and would make
-            # webpage inputs unclickable; force a fresh render for them.
-            if "fields" not in meta:
+            # Cached screenshots from older engines or pre-field-metadata
+            # releases are misses so WebKit renders a fresh result.
+            if meta.get("engine") != _CACHE_ENGINE or "fields" not in meta:
                 return None
             data = bin_p.read_bytes()
             w, h = int(meta["w"]), int(meta["h"])
@@ -215,10 +249,13 @@ class ChromiumPageLoader(PageLoader):
             tmp = self.cache_dir / f"{key}.bgrx.tmp"
             tmp.write_bytes(data)
             tmp.replace(self.cache_dir / f"{key}.bgrx")
-            (self.cache_dir / f"{key}.json").write_text(json.dumps({
+            meta_tmp = self.cache_dir / f"{key}.json.tmp"
+            meta_tmp.write_text(json.dumps({
+                "engine": _CACHE_ENGINE,
                 "url": url, "w": w, "h": h, "ts": time.time(),
                 "fields": [[round(float(v), 1) for v in f] for f in fields],
-            }))
+            }), encoding="utf-8")
+            meta_tmp.replace(self.cache_dir / f"{key}.json")
         except Exception:
             pass
 
@@ -241,100 +278,125 @@ class ChromiumPageLoader(PageLoader):
             return (self._stop or self._current_id != rid or
                     (self._pending is not None and self._pending[0] != rid))
 
-    def _render(self, url: str, rid: int) -> None:
-        if not self.browser:
-            self._publish(PageSnapshot(url, "error", rid, error="Chromium is not installed"))
-            return
-        # Fast path: disk cache.
-        cached = self._load_disk_cache(url)
-        if cached is not None:
-            with self._lock:
-                if self._stop or self._current_id != rid or (self._pending is not None and self._pending[0] != rid):
-                    return
-            self._publish(PageSnapshot(url, "ready", rid, cached.width, cached.height, cached.data, from_cache=True))
-            return
-        png = self._profile_dir / f"shot-{rid}.png"
-        self._profile_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            if png.exists():
-                png.unlink()
-        except Exception:
-            pass
-        cmd = [
-            self.browser, "--headless=new", "--no-sandbox", "--disable-gpu",
-            "--hide-scrollbars", "--force-device-scale-factor=1",
-            "--disable-extensions", "--no-first-run", "--disable-sync",
-            "--disable-background-networking", "--metrics-recording-only",
-            "--disable-blink-features=AutomationControlled",
-            f"--user-agent={_browser_user_agent(self.browser)}",
-            "--virtual-time-budget=6000",
-            f"--user-data-dir={self._profile_dir}",
-            f"--window-size={self.width},{self.height}",
-            f"--screenshot={png}", url,
-        ]
-        err_text = ""
-        try:
-            with self._lock:
-                if self._stop or self._current_id != rid:
-                    return
-                self._proc = subprocess.Popen(
-                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    **_popen_kwargs(),
-                )
-            deadline = time.monotonic() + self.timeout
-            while True:
-                rc = self._proc.poll()
-                if rc is not None:
-                    break
-                if time.monotonic() > deadline:
-                    err_text = "Page timed out"
-                    self._terminate_proc()
-                    break
-                with self._lock:
-                    superseded = self._pending is not None and self._pending[0] != rid
-                    if self._stop or self._current_id != rid or superseded:
-                        self._terminate_proc()
-                        return
-                time.sleep(0.04)
-            if png.exists() and png.stat().st_size > 100:
-                data, w, h = self._decode_png(png)
-                fields = extract_text_fields(
-                    self.browser, url, self.width, self.height,
-                    timeout=min(12.0, self.timeout), profile_dir=self._profile_dir,
-                    popen_kwargs=_popen_kwargs(), should_cancel=lambda: self._is_cancelled(rid),
-                    user_agent=_browser_user_agent(self.browser),
-                )
-                if fields is None or self._is_cancelled(rid):
-                    return
-                self._store_disk_cache(url, w, h, data, fields)
-                self._publish(PageSnapshot(url, "ready", rid, w, h, data,
-                                           fields=tuple(fields)))
-            else:
-                self._publish(PageSnapshot(url, "error", rid, error=err_text or "Could not load the page"))
-        except Exception as exc:
-            self._publish(PageSnapshot(url, "error", rid, error=f"{type(exc).__name__}: {exc}"))
-        finally:
-            with self._lock:
-                self._proc = None
+    def _start_playwright(self):
+        _configure_playwright_environment()
+        from playwright.sync_api import sync_playwright
+        return sync_playwright().start()
+
+    def _close_browser(self) -> None:
+        ctx, pw = self._context, self._pw
+        self._page = None
+        self._context = None
+        self._pw = None
+        if ctx is not None:
             try:
-                png.unlink()
+                ctx.close()
+            except Exception:
+                pass
+        if pw is not None:
+            try:
+                pw.stop()
             except Exception:
                 pass
 
-    def _terminate_proc(self) -> None:
-        proc = self._proc
-        if proc is None or proc.poll() is not None:
+    def _ensure_browser(self) -> None:
+        if self._context is not None and self._page is not None and not self._page.is_closed():
             return
-        _kill_process_tree(proc, force=False)
+        self._close_browser()
+        _configure_playwright_environment()
         try:
-            proc.wait(timeout=0.8)
-        except Exception:
-            _kill_process_tree(proc, force=True)
+            self._pw = self._start_playwright()
+        except Exception as exc:
+            raise RuntimeError(f"Playwright WebKit is not available: {exc}") from exc
+        try:
+            self._profile_dir.mkdir(parents=True, exist_ok=True)
+            self._context = self._pw.webkit.launch_persistent_context(
+                user_data_dir=str(self._profile_dir),
+                headless=True,
+                viewport={"width": self.width, "height": self.height},
+                device_scale_factor=1,
+            )
+            self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
+        except Exception as exc:
+            self._close_browser()
+            raise RuntimeError(f"Playwright WebKit launch failed: {exc}") from exc
 
-    def _decode_png(self, path: Path) -> tuple[bytes, int, int]:
+    def _wait_cancelable(self, page, seconds: float, rid: int) -> bool:
+        end = time.monotonic() + max(0.0, seconds)
+        while time.monotonic() < end:
+            if self._is_cancelled(rid):
+                return False
+            step = min(0.1, max(0.01, end - time.monotonic()))
+            page.wait_for_timeout(max(1, int(step * 1000)))
+        return not self._is_cancelled(rid)
+
+    def _render(self, url: str, rid: int) -> None:
+        cached = self._load_disk_cache(url)
+        if cached is not None:
+            if self._is_cancelled(rid):
+                return
+            self._publish(PageSnapshot(url, "ready", rid, cached.width, cached.height,
+                                       cached.data, from_cache=True, fields=cached.fields))
+            return
+        if self._is_cancelled(rid):
+            return
+        self._ensure_browser()
+        if self._is_cancelled(rid):
+            return
+        page = self._page
+        if page is None:
+            raise RuntimeError("Playwright WebKit page is unavailable")
+        started = time.monotonic()
+        deadline = started + self.timeout
+        try:
+            page.goto(
+                url,
+                wait_until="commit",
+                timeout=max(1000, int(min(15.0, self.timeout) * 1000)),
+            )
+        except Exception as exc:
+            name = type(exc).__name__
+            if "Timeout" in name or "Timeout" in str(exc):
+                raise RuntimeError("Page timed out") from exc
+            detail = str(exc).strip().splitlines()[0] if str(exc).strip() else name
+            raise RuntimeError(f"Could not load the page: {detail}") from exc
+        if self._is_cancelled(rid):
+            return
+        # Wait for document completion (bounded), then give page scripts a
+        # short settle window for JS-rendered content/challenge clearance.
+        ready_deadline = min(deadline, time.monotonic() + 6.0)
+        while time.monotonic() < ready_deadline:
+            if self._is_cancelled(rid):
+                return
+            try:
+                state = page.evaluate("document.readyState")
+            except Exception:
+                state = ""
+            if state == "complete":
+                break
+            if not self._wait_cancelable(page, 0.1, rid):
+                return
+        settle = max(0.0, min(0.9, deadline - time.monotonic()))
+        if settle > 0 and not self._wait_cancelable(page, settle, rid):
+            return
+        try:
+            raw_fields = page.evaluate(_FIELDS_JS)
+        except Exception:
+            raw_fields = []
+        fields = _normalise_fields(raw_fields, self.width, self.height)
+        png = page.screenshot(type="png", full_page=False,
+                              timeout=max(1000, int(min(10.0, self.timeout) * 1000)))
+        if self._is_cancelled(rid):
+            return
+        data, w, h = self._decode_png(png)
+        self._store_disk_cache(url, w, h, data, fields)
+        self._publish(PageSnapshot(url, "ready", rid, w, h, data, fields=fields))
+
+    def _decode_png(self, source: bytes | bytearray | Path) -> tuple[bytes, int, int]:
         from PIL import Image
         import numpy as np
-        with Image.open(path) as im:
+        stream = io.BytesIO(bytes(source)) if isinstance(source, (bytes, bytearray)) else source
+        with Image.open(stream) as im:
             rgb = im.convert("RGB")
             arr = np.asarray(rgb, dtype=np.uint8)
             h, w = arr.shape[:2]
@@ -346,20 +408,21 @@ class ChromiumPageLoader(PageLoader):
             return out.tobytes(), int(w), int(h)
 
     def _run(self) -> None:
-        while True:
-            with self._lock:
-                while not self._stop and self._pending is None:
-                    self._cond.wait(0.5)
-                if self._stop:
-                    return
-                rid, url, _force = self._pending
-                self._pending = None
-                self._current_id = rid
-                self._current_url = url
-            try:
-                self._render(url, rid)
-            except Exception as exc:
-                self._publish(PageSnapshot(url, "error", rid, error=f"{type(exc).__name__}: {exc}"))
-            with self._lock:
-                if self._pending is not None and self._proc is not None:
-                    self._terminate_proc()
+        try:
+            while True:
+                with self._lock:
+                    while not self._stop and self._pending is None:
+                        self._cond.wait(0.5)
+                    if self._stop:
+                        return
+                    rid, url, _force = self._pending
+                    self._pending = None
+                    self._current_id = rid
+                    self._current_url = url
+                try:
+                    self._render(url, rid)
+                except Exception as exc:
+                    if not self._is_cancelled(rid):
+                        self._publish(PageSnapshot(url, "error", rid, error=str(exc)))
+        finally:
+            self._close_browser()

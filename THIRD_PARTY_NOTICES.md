@@ -38,6 +38,28 @@ not contain the upstream source tree. It is included for users who need to
 rebuild their distribution's `xdg-desktop-portal` to route touch/pointer input
 to virtual ScreenCast streams.
 
+## Bundled Playwright WebKit browser runtime (Linux RPM and Windows installer)
+
+The on-device browser uses Playwright's persistent headless WebKit engine.
+`packaging/bundle_webkit_linux.sh` stages the Python packages and headless
+WebKit runtime in the Linux RPM, and `packaging/windows/build_engine.sh` stages
+the equivalent Windows packages and WebKit browser in the installer:
+
+| Component | Version at time of writing | License |
+|---|---|---|
+| Playwright (Python package + driver) | 1.66.1 | Apache-2.0 |
+| greenlet | 3.5.6 | MIT AND PSF-2.0 |
+| Playwright WebKit build | 27.2 (revision 2413) | LGPL-2.1-or-later and BSD-style licenses (includes WebKit and third-party components) |
+| ICU runtime (Linux bundle) | 74.2 (`libicu74`, Ubuntu 24.04) | MIT / Unicode license |
+| libjpeg-turbo runtime (Linux bundle) | 2.1.5 (`libjpeg-turbo8`, Ubuntu 24.04) | BSD-3-Clause, Zlib and IJG-style licenses |
+
+The RPM installs Playwright, greenlet, ICU 74 and libjpeg-turbo 8 license and
+copyright files under `/usr/share/licenses/wigimod/`; the Playwright driver
+carries its own LICENSE inside `playwright/driver/`. The Windows wheels retain their license metadata
+inside `Lib/site-packages/*.dist-info/`. The bundled WebKit runtime is
+redistributed unmodified apart from adding the two Linux compatibility
+libraries listed above beside the Playwright WPE bundle libraries.
+
 ## Bundled Windows engine components
 
 `packaging/windows/build_engine.sh` assembles a self-contained Windows runtime
@@ -50,6 +72,8 @@ under the widget's `engine\` directory from upstream binary distributions:
 | Pillow | 13.0.0 | MIT-CMU (HPND) |
 | pycairo | 1.29.2 | LGPL-2.1-only OR MPL-1.1 |
 | pyusb | 1.3.1 | BSD-3-Clause |
+| Playwright | 1.66.1 | Apache-2.0 |
+| greenlet | 3.5.6 | MIT AND PSF-2.0 |
 
 The embedded distributions retain their own license files and metadata inside
 `Lib/site-packages/` and the CPython runtime directory. The exact versions are
@@ -60,10 +84,12 @@ metadata for the authoritative license files.
 
 The Linux build uses system packages whose licenses remain with those
 projects: Python, PyGObject, GTK 4, Cairo, NumPy, Pillow, PyUSB, libusb,
-PipeWire, GStreamer, xdg-desktop-portal, Chromium (used as an external
-headless webpage renderer), and FFmpeg (optional recording). WigiMod imports
-or launches these at runtime and does not redistribute them in the source
-tree.
+PipeWire, GStreamer, xdg-desktop-portal, and FFmpeg (optional recording), plus
+the system libraries used by the bundled Playwright WebKit engine (GTK/GLib,
+GStreamer, libsoup, ICU, fontconfig/freetype, and related graphics/codec
+libraries). WigiMod imports these at runtime and does not redistribute them
+in the source tree; the Linux RPM and Windows installer bundle the Playwright
+WebKit runtime as described above.
 
 ## WigiDash trademark and platform
 

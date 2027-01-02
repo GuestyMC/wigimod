@@ -14,8 +14,9 @@ Installed files
     default-dashboard.json                     default layout template
     engine\                                    self-contained Python 3.12 engine
                                                (numpy, Pillow, pycairo, pyusb,
-                                                WigiMod core, themes, assets,
-                                                Selawik fonts, LICENSE)
+                                                Playwright + WebKit, WigiMod core,
+                                                themes, assets, Selawik fonts,
+                                                LICENSE)
 * %LOCALAPPDATA%\WigiMod\wigimod-gui.exe        WigiMod Control Panel
 * %LOCALAPPDATA%\WigiMod\LICENSE                MIT license
 * %LOCALAPPDATA%\WigiMod\THIRD_PARTY_NOTICES.md third-party notices
@@ -44,8 +45,9 @@ Using the widget in WigiDash Manager
    News tile opens it in the same browser with sibling stories as tabs. The
    browser has real per-tab Back/Forward history (disabled at the history
    ends), Home returns to the WigiMod Start screen, tapping a detected webpage
-   text field opens the on-screen keyboard, and Cloudflare-style JS checks get
-   a normal Chrome user-agent/persistent profile with extra JS time.
+   text field opens the on-screen keyboard. Webpages render in a persistent
+   headless Playwright WebKit context (bundled profile/cookies and engine), with
+   DOM text-field hit boxes and a short settle window for JS-rendered content.
 
 Control Panel and live reload
 -----------------------------

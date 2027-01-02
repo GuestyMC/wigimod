@@ -6,7 +6,7 @@ import cairo
 import numpy as np
 import pytest
 
-from wigimod.backends.linux.webpage_loader import ChromiumPageLoader
+from wigimod.backends.linux.webpage_loader import WebKitPageLoader
 from wigimod.core.engine import Engine, NullInput
 from wigimod.core.geometry import load_config
 from wigimod.core.state import DashboardState
@@ -275,18 +275,18 @@ def test_browser_raw_touch_back_button_through_engine():
     assert eng.detail is None and eng.page_idx == world_idx
 
 
-def test_chromium_loader_decode_and_invalid_url(tmp_path):
+def test_webkit_loader_decode_cache_and_invalid_url(tmp_path):
     from PIL import Image
     png = tmp_path / "x.png"
     Image.new("RGB", (8, 6), (10, 20, 30)).save(png)
-    loader = ChromiumPageLoader(width=8, height=6, cache_dir=tmp_path / "cache")
+    loader = WebKitPageLoader(width=8, height=6, cache_dir=tmp_path / "cache")
     data, w, h = loader._decode_png(png)
     assert (w, h) == (8, 6) and len(data) == 8 * 6 * 4
     assert tuple(data[0:4]) == (30, 20, 10, 255)
     rid = loader.request("javascript:alert(1)")
     snap = loader.latest("javascript:alert(1)")
     assert snap is not None and snap.status == "error" and rid > 0
-    # Disk cache roundtrip avoids launching Chromium.
+    # Disk cache roundtrip avoids launching WebKit.
     loader._store_disk_cache("https://example.com/x", 8, 6, data)
     cached = loader._load_disk_cache("https://example.com/x")
     assert cached is not None and cached.status == "ready" and cached.data == data
@@ -303,6 +303,126 @@ def test_chromium_loader_decode_and_invalid_url(tmp_path):
     }))
     assert loader._load_disk_cache("https://example.com/old") is None
     loader.close()
+
+
+class _FakePlaywrightPage:
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+        self.closed = False
+        self.gotos = []
+        self.evaluations = []
+
+    def is_closed(self):
+        return self.closed
+
+    def goto(self, url, **kwargs):
+        self.gotos.append((url, kwargs))
+
+    def evaluate(self, expression):
+        self.evaluations.append(expression)
+        if expression == "document.readyState":
+            return "complete"
+        return [[12.5, 20.0, 80.0, 24.0], [1.0, 2.0, 2.0, 2.0]]
+
+    def wait_for_timeout(self, ms):
+        pass
+
+    def screenshot(self, **kwargs):
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (self.width, self.height), (10, 20, 30)).save(buf, "PNG")
+        return buf.getvalue()
+
+    def close(self):
+        self.closed = True
+
+
+class _FakePlaywrightContext:
+    def __init__(self, width, height):
+        self.page = _FakePlaywrightPage(width, height)
+        self.pages = [self.page]
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+        self.page.close()
+
+
+class _FakePlaywright:
+    def __init__(self, width, height):
+        self.launches = []
+        self.stopped = False
+        self.context = None
+        outer = self
+
+        class _WebKit:
+            def launch_persistent_context(self, **kwargs):
+                outer.launches.append(kwargs)
+                outer.context = _FakePlaywrightContext(width, height)
+                return outer.context
+
+        self.webkit = _WebKit()
+
+    def stop(self):
+        self.stopped = True
+
+
+def test_webkit_loader_uses_one_persistent_context_and_reuses_page(tmp_path):
+    import time
+    fake = _FakePlaywright(32, 24)
+    loader = WebKitPageLoader(width=32, height=24, timeout=2.0, cache_dir=tmp_path / "cache")
+    loader._start_playwright = lambda: fake
+    try:
+        loader.request("https://example.com/a")
+        deadline = time.time() + 2.0
+        while time.time() < deadline:
+            snap = loader.latest("https://example.com/a")
+            if snap is not None and snap.status == "ready":
+                break
+            time.sleep(0.01)
+        assert snap is not None and snap.status == "ready"
+        assert snap.fields == ((12.5, 20.0, 80.0, 24.0),)
+        assert snap.width == 32 and snap.height == 24
+        # Second URL reuses the same persistent context and page.
+        loader.request("https://example.com/b")
+        deadline = time.time() + 2.0
+        while time.time() < deadline:
+            snap2 = loader.latest("https://example.com/b")
+            if snap2 is not None and snap2.status == "ready":
+                break
+            time.sleep(0.01)
+        assert snap2 is not None and snap2.status == "ready"
+        assert len(fake.launches) == 1
+        launch = fake.launches[0]
+        assert launch["headless"] is True
+        assert launch["viewport"] == {"width": 32, "height": 24}
+        assert launch["device_scale_factor"] == 1
+        assert Path(launch["user_data_dir"]) == tmp_path / "webkit-profile"
+        assert Path(launch["user_data_dir"]).is_dir()
+        assert [u for u, _ in fake.context.page.gotos] == [
+            "https://example.com/a", "https://example.com/b"]
+        # Both pages are in the disk cache with WebKit field metadata.
+        cached = loader._load_disk_cache("https://example.com/a")
+        assert cached is not None and cached.fields == snap.fields
+        # A ready page is reused without navigating again (unless forced).
+        calls = len(fake.context.page.gotos)
+        loader.request("https://example.com/a")
+        time.sleep(0.05)
+        assert len(fake.context.page.gotos) == calls
+        # Old engine/cache metadata is ignored.
+        import hashlib
+        old_key = hashlib.sha1("https://example.com/old".encode()).hexdigest()
+        (tmp_path / "cache" / f"{old_key}.bgrx").write_bytes(snap.data)
+        (tmp_path / "cache" / f"{old_key}.json").write_text(json.dumps({
+            "engine": "other", "url": "https://example.com/old", "w": 32, "h": 24,
+            "ts": time.time(), "fields": [[1, 2, 30, 20]],
+        }))
+        assert loader._load_disk_cache("https://example.com/old") is None
+    finally:
+        loader.close()
+    assert fake.context.closed and fake.stopped
 
 
 def test_mirror_start_chip_wins_over_stale_mirror_touch():

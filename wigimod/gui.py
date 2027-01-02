@@ -1232,12 +1232,12 @@ class ControlPanel:
             return
         engine = ""
         try:
-            from .backends.linux.webpage_loader import _find_browser
-            engine = _find_browser() or ""
+            from .backends.linux.webpage_loader import find_webkit_browser
+            engine = find_webkit_browser() or ""
         except Exception:
-            engine = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome") or ""
-        self.lbl_browser_engine.set_text(("headless renderer: " + engine) if engine else
-                                         "headless renderer: chromium / chrome / edge not found")
+            engine = ""
+        self.lbl_browser_engine.set_text(("persistent renderer: " + engine) if engine else
+                                         "persistent renderer: playwright webkit not found")
         p = self._browser_cache_path()
         files = []
         try:
@@ -1339,7 +1339,7 @@ class ControlPanel:
             "keyboard: tap the address bar or webpage text field for the on-screen qwerty + 123 keyboard, then GO",
             "rss stories: tapping a story opens it with up to six sibling stories as tabs",
             "reading: drag to scroll with inertia or swipe up/down; swipe right goes back",
-            "renderer: headless chromium screenshots are cached in the page cache for six hours",
+            "renderer: persistent headless playwright webkit context; screenshots are cached in the page cache for six hours",
         ):
             l = Gtk.Label(label=line, xalign=0)
             l.set_wrap(True)

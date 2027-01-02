@@ -1,7 +1,7 @@
 Target amd64-unicode
 Unicode True
 !define NAME "WigiMod for WigiDash Manager"
-!define VERSION "1.0.2"
+!define VERSION "1.1.0"
 !define GUID "7d2e2b7e-6f6e-4d1e-9f2a-3a6c1f0b9a11"
 !define WIDGETS "$APPDATA\G.SKILL\WigiDashManager\Widgets\${GUID}"
 Name "${NAME}"

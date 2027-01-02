@@ -1,8 +1,11 @@
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+
 Name:           wigimod
-Version:        1.0.2
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Metro live-tile dashboard for G.SKILL WigiDash (Linux and Windows)
-License:        MIT AND OFL-1.1 AND GPL-3.0-or-later AND LGPL-2.1-or-later
+License:        MIT AND OFL-1.1 AND GPL-3.0-or-later AND LGPL-2.1-or-later AND Apache-2.0 AND BSD-3-Clause AND Zlib
 URL:            https://github.com/GuestyMC/wigimod
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      x86_64
@@ -13,7 +16,6 @@ Requires:       python3-cairo
 Requires:       python3-pillow
 Requires:       python3-gobject
 Requires:       gtk4
-Requires:       chromium
 Requires:       python3-numpy
 Requires:       python3-pyusb
 Requires:       libusb1
@@ -45,10 +47,17 @@ cp -a wigimod %{buildroot}/usr/lib/wigimod/
 cp -a assets %{buildroot}/usr/lib/wigimod/
 cp -a config %{buildroot}/usr/lib/wigimod/
 cp -a themes %{buildroot}/usr/lib/wigimod/
+cp -a playwright greenlet %{buildroot}/usr/lib/wigimod/
+cp -a playwright-browsers %{buildroot}/usr/lib/wigimod/
 install -Dm755 wigimod-mirror-capture %{buildroot}/usr/libexec/wigimod/wigimod-mirror-capture
 install -Dm644 THEMES.md %{buildroot}/usr/share/doc/wigimod/THEMES.md
 install -Dm644 LICENSE %{buildroot}%{_licensedir}/%{name}/LICENSE
 install -Dm644 THIRD_PARTY_NOTICES.md %{buildroot}%{_licensedir}/%{name}/THIRD_PARTY_NOTICES.md
+install -Dm644 LICENSES/playwright-LICENSE %{buildroot}%{_licensedir}/%{name}/playwright-LICENSE
+install -Dm644 LICENSES/greenlet-LICENSE %{buildroot}%{_licensedir}/%{name}/greenlet-LICENSE
+install -Dm644 LICENSES/greenlet-LICENSE.PSF %{buildroot}%{_licensedir}/%{name}/greenlet-LICENSE.PSF
+install -Dm644 LICENSES/icu74-copyright %{buildroot}%{_licensedir}/%{name}/icu74-copyright
+install -Dm644 LICENSES/libjpeg-turbo8-copyright %{buildroot}%{_licensedir}/%{name}/libjpeg-turbo8-copyright
 install -Dm755 packaging/wigimod-cli %{buildroot}/usr/bin/wigimod
 install -Dm755 packaging/wigimod-gui %{buildroot}/usr/bin/wigimod-gui
 install -Dm755 packaging/wigimod-run %{buildroot}/usr/bin/wigimod-run
@@ -77,13 +86,22 @@ gtk-update-icon-cache /usr/share/icons/hicolor >/dev/null 2>&1 || true
 /usr/share/doc/wigimod
 %license %{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}/THIRD_PARTY_NOTICES.md
+%license %{_licensedir}/%{name}/playwright-LICENSE
+%license %{_licensedir}/%{name}/greenlet-LICENSE
+%license %{_licensedir}/%{name}/greenlet-LICENSE.PSF
+%license %{_licensedir}/%{name}/icu74-copyright
+%license %{_licensedir}/%{name}/libjpeg-turbo8-copyright
 
 %changelog
+* Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.1.0-1
+- Replace the old headless browser backend with a persistent Playwright
+  WebKit browser (persistent profile, reusable page/process, DOM text-field
+  detection) and bundle the WebKit runtime in the RPM.
 * Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.0.2-1
 - Invalidate pre-1.0.1 page cache entries without DOM text-field metadata so
   webpage inputs (e.g. DuckDuckGo's Search privately box) become tappable.
 - Browser Home/Back/Forward fixes, detected text-field keyboard,
-  Cloudflare-friendly headless Chromium profile/flags, tile text ellipsis,
+  Cloudflare-friendly headless browser profile/flags, tile text ellipsis,
   Edge browser logo alignment and control-panel screenshot tile.
 * Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.0.0-1
 - Initial packaged build with GTK4 control panel and extra virtual monitor.

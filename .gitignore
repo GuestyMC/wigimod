@@ -20,6 +20,7 @@ build/
 dist/
 packaging/rpmbuild/
 packaging/windows/.cache/
+packaging/.cache/
 packaging/windows/stage/*
 !packaging/windows/stage/README-Windows.txt
 packaging/windows/**/bin/

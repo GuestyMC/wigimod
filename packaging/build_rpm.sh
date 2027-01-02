@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-VERSION=1.0.2
+VERSION=1.1.0
 STAGE="$ROOT/packaging/rpmbuild"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/SOURCES" "$STAGE/BUILD" "$STAGE/RPMS" "$STAGE/SRPMS" "$STAGE/BUILDROOT" "$STAGE/SPECS"
@@ -18,6 +18,7 @@ cp -a contrib/gnome-extension "$STAGEROOT/contrib/"
 cp -a contrib/xdg-desktop-portal-1.21.1-virtual-touch.patch "$STAGEROOT/contrib/"
 cp packaging/wigimod-cli packaging/wigimod-gui packaging/wigimod-run \
    packaging/wigimod.service packaging/wigimod.desktop packaging/wigimod.svg "$STAGEROOT/packaging/"
+"$ROOT/packaging/bundle_webkit_linux.sh" "$STAGEROOT"
 rm -rf "$STAGEROOT/wigimod"/__pycache__ "$STAGEROOT/wigimod"/*/__pycache__ "$STAGEROOT/wigimod"/*/*/__pycache__
 tar -C "$STAGE/stage" -czf "$STAGE/SOURCES/wigimod-$VERSION.tar.gz" "wigimod-$VERSION"
 cp packaging/wigimod.spec "$STAGE/SPECS/"

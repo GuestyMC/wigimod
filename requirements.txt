@@ -3,5 +3,6 @@
 # Python packages installed in the venv:
 numpy>=2.0
 pyusb>=1.2
+playwright==1.66.1
 # dev/test only:
 # pytest>=8

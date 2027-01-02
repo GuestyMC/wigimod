@@ -57,7 +57,7 @@ def _build_engine(args, config, *, headless: bool, enable_mirror: bool = True):
         from .backends.windows.content_provider import WindowsContentProvider
         from .backends.windows.media import WindowsMediaProvider
         from .backends.windows.sensors import WindowsSensorProvider
-        from .backends.windows.webpage_loader import ChromiumPageLoader
+        from .backends.windows.webpage_loader import WebKitPageLoader
 
         sensor_provider = WindowsSensorProvider()
         media_provider = WindowsMediaProvider()
@@ -70,7 +70,7 @@ def _build_engine(args, config, *, headless: bool, enable_mirror: bool = True):
             log.warning("content provider unavailable: %s", exc)
         browser_loader = None
         try:
-            browser_loader = ChromiumPageLoader(cache_dir=cache_dir() / "pages")
+            browser_loader = WebKitPageLoader(cache_dir=cache_dir() / "pages")
         except Exception as exc:
             log.warning("webpage renderer unavailable: %s", exc)
     else:
@@ -100,8 +100,8 @@ def _build_engine(args, config, *, headless: bool, enable_mirror: bool = True):
 
         browser_loader = None
         try:
-            from .backends.linux.webpage_loader import ChromiumPageLoader
-            browser_loader = ChromiumPageLoader()
+            from .backends.linux.webpage_loader import WebKitPageLoader
+            browser_loader = WebKitPageLoader()
         except Exception as exc:
             log.warning("webpage renderer unavailable: %s", exc)
 
@@ -258,9 +258,9 @@ def _doctor_windows(args, cfg, cfg_path: Path) -> int:
     load_fonts()
     print("[ OK ] fonts: bundled Selawik requested for this process")
     try:
-        from .backends.windows.webpage_loader import _find_browser
-        br = _find_browser()
-        print(f"[{' OK ' if br else 'WARN'}] browser: {br or 'Chrome/Edge not found (on-device IE errors until installed)'}")
+        from .backends.windows.webpage_loader import find_webkit_browser
+        br = find_webkit_browser()
+        print(f"[{' OK ' if br else 'WARN'}] browser: {br or 'Playwright WebKit not found (on-device IE errors until installed)'}")
     except Exception as exc:
         print(f"[WARN] browser: {exc}")
     try:
@@ -342,6 +342,12 @@ def cmd_doctor(args) -> int:
     import shutil
     ff = shutil.which("ffmpeg")
     print(f"[{' OK ' if ff else 'WARN'}] ffmpeg: {ff or 'not found (only needed for proof recording)'}")
+    try:
+        from .backends.linux.webpage_loader import find_webkit_browser
+        br = find_webkit_browser()
+        print(f"[{' OK ' if br else 'WARN'}] browser: {br or 'Playwright WebKit not found (on-device IE errors until installed)'}")
+    except Exception as exc:
+        print(f"[WARN] browser: {exc}")
     # sensors
     try:
         from .backends.linux.hwmon_sensors import LinuxSensorProvider

@@ -3,7 +3,7 @@
 #  - control panel configurator exe (mingw-w64)
 #  - WigiDash Manager widget DLL (net472, WPF)
 #  - self-contained Python 3.12 engine (embeddable runtime + wheels)
-#  - NSIS installer with everything (dist/WigiMod-Setup-1.0.2.exe)
+#  - NSIS installer with everything (dist/WigiMod-Setup-1.1.0.exe)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$ROOT/packaging/windows"
@@ -55,4 +55,4 @@ else
   echo "makensis not found; skipping installer (stage is ready)" >&2
   exit 0
 fi
-ls -lh "$ROOT/dist/WigiMod-Setup-1.0.2.exe"
+ls -lh "$ROOT/dist/WigiMod-Setup-1.1.0.exe"
