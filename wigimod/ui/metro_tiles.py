@@ -92,11 +92,33 @@ def _fit(ctx, text, weight, size, max_w, min_size=16.0, tracking=0.0) -> float:
     return T.fit_size(ctx, text, weight, size, max_w, min_size, tracking=tracking)
 
 
+def _ellipsize(ctx, text: str, weight: str, size: float, max_w: float, tracking: float = 0.0) -> str:
+    text = str(text or "")
+    if max_w <= 0.0 or not text:
+        return ""
+    if T.text_width(ctx, text, weight, size, tracking) <= max_w:
+        return text
+    ell = "…"
+    if T.text_width(ctx, ell, weight, size, tracking) > max_w:
+        return ""
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        cand = text[:mid].rstrip()
+        if cand and T.text_width(ctx, cand + ell, weight, size, tracking) <= max_w:
+            lo = mid
+        else:
+            hi = mid - 1
+    cand = text[:lo].rstrip()
+    return (cand + ell) if cand else ell
+
+
 def _draw_fit(ctx, x, baseline, text, ink, alpha=0.84, *, size=SEC_PX, max_w=None,
               weight="semibold", align="left"):
     wlim = max_w if max_w is not None else 10000.0
     sz = _fit(ctx, text, weight, size, wlim, 16.0)
-    return T.draw_text(ctx, x, baseline, text, weight, sz, ink, alpha, align=align)
+    txt = _ellipsize(ctx, text, weight, sz, wlim)
+    return T.draw_text(ctx, x, baseline, txt, weight, sz, ink, alpha, align=align)
 
 
 def fill_rect(ctx, x, y, w, h, color, alpha=1.0):

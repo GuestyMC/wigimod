@@ -210,3 +210,36 @@ def test_grid_is_squareish_strict_metro_grid():
     assert r1.x - r0.right == g.gutter
     r2 = g.cell_rect(0, 2, 2, 2)
     assert r2.y - r0.bottom == g.gutter
+
+
+def test_draw_fit_ellipsizes_instead_of_overflowing_max_width():
+    from wigimod.ui import metro_tiles as M
+    load_fonts()
+    surf, ctx = _ctx()
+    long_title = "Gothamchess is just unstoppable // #gothamchess #wittyalien #chess"
+    width = M._draw_fit(ctx, 10, 40, long_title, (1.0, 1.0, 1.0), max_w=120.0)
+    assert 0 < width <= 121.0
+    # Rendering a wide media tile with a very long title keeps all ink inside the tile.
+    raw = json.loads(MAIN.read_text())
+    raw["pages"][1]["tiles"] = [{"id": "media", "type": "media", "col": 0, "row": 0, "cols": 4, "rows": 2}]
+    p = Path("/tmp/opencode/media_long_title.json")
+    p.write_text(json.dumps(raw))
+    try:
+        cfg2 = load_config(p)
+    finally:
+        p.unlink()
+    st2 = DashboardState(cfg2)
+    from wigimod.platforms.media import MediaState
+    st2.apply_media_update(1, MediaState(available=True, player="Test",
+        title=long_title, artist="Millison Hotard", playback_status="Playing",
+        position_s=0, length_s=26, can_control=True), None, 1.0)
+    view = DashboardView(cfg2.pages[1], cfg2, st2)
+    surf2, ctx2 = _ctx()
+    # Alt face wide uses _draw_fit for the title/artist row.
+    view.frame(ctx2, st2, 2.0, set(), page_idx=1, page_count=2)
+    surf2.flush()
+    arr = np.frombuffer(surf2.get_data(), dtype=np.uint8).reshape(600, surf2.get_stride() // 4, 4)
+    tile = view.tiles[0]
+    # Nothing bright bleeds into the black gutter to the right of the tile.
+    gutter = arr[tile.rect.y:tile.rect.bottom, tile.rect.right + 2:min(1024, tile.rect.right + 8), :3]
+    assert int(gutter.max()) < 20
