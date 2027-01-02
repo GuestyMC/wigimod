@@ -1,3 +1,3 @@
 """WigiMod — Metro live-tile dashboard for the G.SKILL WigiDash."""
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"

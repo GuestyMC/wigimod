@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wigimod"
-version = "1.0.1"
+version = "1.0.2"
 description = "Open-source Windows Phone/Windows 8 Metro live-tile dashboard for the G.SKILL WigiDash (Linux and Windows)"
 readme = "README.md"
 license = {file = "LICENSE"}

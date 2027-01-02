@@ -294,6 +294,14 @@ def test_chromium_loader_decode_and_invalid_url(tmp_path):
     loader._store_disk_cache("https://example.com/y", 8, 6, data, fields)
     cached = loader._load_disk_cache("https://example.com/y")
     assert cached is not None and cached.fields == fields
+    # Old cache metadata without field hit-boxes is treated as a cache miss.
+    import hashlib
+    old_key = hashlib.sha1("https://example.com/old".encode()).hexdigest()
+    (tmp_path / "cache" / f"{old_key}.bgrx").write_bytes(data)
+    (tmp_path / "cache" / f"{old_key}.json").write_text(json.dumps({
+        "url": "https://example.com/old", "w": 8, "h": 6, "ts": time.time(),
+    }))
+    assert loader._load_disk_cache("https://example.com/old") is None
     loader.close()
 
 

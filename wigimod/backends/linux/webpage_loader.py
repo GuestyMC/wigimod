@@ -188,6 +188,10 @@ class ChromiumPageLoader(PageLoader):
                 return None
             if time.time() - float(meta.get("ts", 0)) > 6 * 3600:
                 return None
+            # Pre-1.0.1 cache entries lack DOM text-field metadata and would make
+            # webpage inputs unclickable; force a fresh render for them.
+            if "fields" not in meta:
+                return None
             data = bin_p.read_bytes()
             w, h = int(meta["w"]), int(meta["h"])
             if len(data) != w * h * 4:
