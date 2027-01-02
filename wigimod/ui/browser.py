@@ -343,8 +343,8 @@ class BrowserView:
         self._open_keyboard(fresh=True)
 
     # -- keyboard state ----------------------------------------------------
-    def _open_keyboard(self, fresh: bool = True) -> None:
-        self._edit_text = self.url if self.url else ""
+    def _open_keyboard(self, fresh: bool = True, initial: str | None = None) -> None:
+        self._edit_text = (self.url if self.url else "") if initial is None else str(initial)
         self._edit_fresh = bool(self._edit_text) and fresh
         self._edit_layer = "abc"
         self._edit_shift = False
@@ -1308,8 +1308,12 @@ class BrowserView:
                 if (self._state.status == "error" and self._retry_rect().contains(sx, sy)
                         and now >= self._input_grace_until):
                     self.retry()
-                elif abs(dy) > 5 and self._state.status == "ready":
-                    self._target = clamp(self._target - dy, 0.0, self._max_scroll)
+                elif self._keyboard_open:
+                    self._close_keyboard()
+                elif self._state.status == "ready":
+                    # Tapping a webpage field opens the on-screen keyboard for
+                    # search/address input (pages are rendered as screenshots).
+                    self._open_keyboard(fresh=True, initial="")
             elif now - p["last_t"] > 0.12:
                 self._velocity = 0.0
 
@@ -1369,5 +1373,9 @@ class BrowserView:
         if target == "content":
             if self._state.status == "error" and self._retry_rect().contains(x, y):
                 self.retry()
+            elif self._keyboard_open:
+                self._close_keyboard()
+            elif self._state.status == "ready":
+                self._open_keyboard(fresh=True, initial="")
             return None
         return None

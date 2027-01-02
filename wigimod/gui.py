@@ -1336,7 +1336,7 @@ class ControlPanel:
             "browser tile: opens the startup page above (or a blank new-tab keyboard page when empty)",
             "back / forward: real per-tab browser history; buttons are disabled at the ends of history",
             "home: exits the browser and returns to the wigimod start screen",
-            "keyboard: tap the address bar for the on-screen qwerty + 123 keyboard, then GO",
+            "keyboard: tap the address bar or webpage text field for the on-screen qwerty + 123 keyboard, then GO",
             "rss stories: tapping a story opens it with up to six sibling stories as tabs",
             "reading: drag to scroll with inertia or swipe up/down; swipe right goes back",
             "renderer: headless chromium screenshots are cached in the page cache for six hours",

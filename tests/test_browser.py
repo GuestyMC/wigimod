@@ -1201,3 +1201,44 @@ def test_browser_detail_home_returns_to_start_page():
     eng._handle_event(InputEvent("tap", hx, hy, 0, 0), 1.0)
     assert eng.detail is None and eng.page_idx == start_idx
     assert eng._current_scene_id == "dash:start"
+
+
+def test_browser_tapping_page_field_opens_keyboard_and_searches():
+    load_fonts()
+    cfg = load_config(MAIN)
+    loader = FakeLoader()
+    st = _state(cfg)
+    url = "https://example.com/page"
+    view = BrowserView(url, cfg, st, 41, loader)
+    data = _image_bytes(1016, 900)
+    loader.complete(url, PageSnapshot(url, "ready", 1, 1016, 900, data))
+    surf, ctx = _ctx()
+    view.frame(ctx, st, 1.0, set())
+    view.frame(ctx, st, 1.6, set())
+    c = view._content
+    x, y = c.x + 200, c.y + 180
+    # A scroll drag does not open the keyboard.
+    view.on_sample(TouchSample("down", x, y, 2.0), 2.0)
+    view.on_sample(TouchSample("down", x, y - 40, 2.05), 2.05)
+    view.on_sample(TouchSample("up", x, y - 40, 2.1), 2.1)
+    assert not view._keyboard_open
+    # A clean tap on the webpage opens an empty on-screen keyboard.
+    view.on_sample(TouchSample("down", x, y, 3.0), 3.0)
+    view.on_sample(TouchSample("up", x, y, 3.05), 3.05)
+    assert view._keyboard_open and view._edit_text == "" and not view._edit_fresh
+    # Tapping the page again dismisses the keyboard.
+    view.on_sample(TouchSample("down", x, y, 3.5), 3.5)
+    view.on_sample(TouchSample("up", x, y, 3.55), 3.55)
+    assert not view._keyboard_open
+    # Open again, type a query, GO -> search results in per-tab history.
+    view.on_sample(TouchSample("down", x, y, 4.0), 4.0)
+    view.on_sample(TouchSample("up", x, y, 4.05), 4.05)
+    assert view._keyboard_open and view._edit_text == ""
+    for ch in "cats":
+        _tap_key(view, st, ch)
+    _tap_key(view, st, "go")
+    assert not view._keyboard_open
+    assert view.url == "https://duckduckgo.com/?q=cats"
+    assert view._tabs[0]["history"] == [url, "https://duckduckgo.com/?q=cats"]
+    _raw_tap(view, view._back_rect.x + 20, view._back_rect.y + 20, 5.0)
+    assert view.url == url
