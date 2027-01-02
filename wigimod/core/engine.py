@@ -26,7 +26,8 @@ import cairo
 
 from .animation import clamp, ease_out_cubic
 from .geometry import DashboardConfig, PageSpec
-from .paths import screenshot_request_path, screenshot_result_path, screenshots_dir
+from .paths import (recording_request_path, recording_status_path, screenshot_request_path,
+                    screenshot_result_path, screenshots_dir, videos_dir)
 from .rtsched import demote_current_thread, promote_current_thread, set_realtime_priority
 from .state import DashboardState
 from ..platforms.display import DisplayBackend, DisplayStats, ScenePlan
@@ -216,6 +217,8 @@ class Engine:
         self._ed_suppress_until = 0.0
         self._now = 0.0
         self._mirror_touch = False
+        self._mirror_kbd_touch = False
+        self._mirror_kbd_swallow = False
         self._mirror_last_move = 0.0
         self._mirror_last_norm = (0.5, 0.5)
         self._mirror_lift_at: float | None = None
@@ -248,6 +251,24 @@ class Engine:
         self._fps_meter = FpsMeter(1.0, float(config.fps))
         self._last_screenshot_check = -1e9
         self._last_screenshot_req = ""
+        # Control-panel live screen recording (independent of the CLI --record window).
+        self._rec_lock = threading.Lock()
+        self._live_recorder: FrameRecorder | None = None
+        self._live_rec_path: Path | None = None
+        self._live_rec_state = "idle"
+        self._live_rec_error = ""
+        self._live_rec_frames = 0
+        self._live_rec_dropped = 0
+        self._live_rec_elapsed = 0.0
+        self._live_rec_id = ""
+        self._live_rec_max_s = 0.0
+        self._live_rec_started_mono = 0.0
+        self._live_rec_started_wall = 0.0
+        self._live_rec_last_status = -1e9
+        self._live_rec_last_request = ""
+        self._live_rec_initialized = False
+        self._live_rec_final_thread: threading.Thread | None = None
+        self._last_recording_check = -1e9
         self._record_begin = 0.0
         self._record_end = 0.0
         self._record_started = False
@@ -362,6 +383,10 @@ class Engine:
             prev_view = self.dash_views.get(prev_idx)
             if hasattr(prev_view, "clear_cursor"):
                 prev_view.clear_cursor()
+            if hasattr(prev_view, "close_keyboard"):
+                prev_view.close_keyboard()
+            self._mirror_kbd_touch = False
+            self._mirror_kbd_swallow = False
             self._toggle_mirror(prev_idx, False)
         if self.pages[idx].kind == "browser" and prev_idx != idx and self.pages[prev_idx].kind != "browser":
             self._browser_return_idx = prev_idx
@@ -609,7 +634,10 @@ class Engine:
 
     def _dispatch_media_action(self, action: str) -> None:
         cmd = action[len("media_"):] if action.startswith("media_") else action
-        if cmd not in ("play_pause", "next", "previous", "play", "pause"):
+        if cmd == "volume_mute":
+            cmd = "mute"
+        if cmd not in ("play_pause", "next", "previous", "play", "pause",
+                       "volume_up", "volume_down", "mute"):
             return
         if self.media is not None:
             self.media.control(cmd)
@@ -804,6 +832,46 @@ class Engine:
             return
         self._send_mirror_up(self._now)
 
+    def _handle_mirror_keyboard_sample(self, sample: TouchSample, now: float) -> bool:
+        """Route raw Desktop touches to the on-screen keyboard overlay when open."""
+        if self.detail is not None or self.editor is not None:
+            return False
+        if not (0 <= self.page_idx < len(self.pages)) or self.pages[self.page_idx].kind != "mirror":
+            return False
+        view = self.dash_views.get(self.page_idx)
+        if view is None or not hasattr(view, "keyboard_open"):
+            return False
+        if self._mirror_kbd_swallow:
+            if sample.kind == "up":
+                self._mirror_kbd_swallow = False
+            return True
+        if self._mirror_kbd_touch:
+            try:
+                view.on_keyboard_sample(sample, now)
+            except Exception:
+                log.exception("desktop keyboard touch failed")
+            if sample.kind == "up":
+                self._mirror_kbd_touch = False
+            return True
+        if not view.keyboard_open:
+            return False
+        if sample.kind == "down":
+            if view.keyboard_area_contains(sample.x, sample.y):
+                self._mirror_kbd_touch = True
+                try:
+                    view.on_keyboard_sample(sample, now)
+                except Exception:
+                    log.exception("desktop keyboard touch failed")
+                return True
+            # Tapping outside the keyboard dismisses it; swallow that contact
+            # so it does not click the mirrored desktop behind it.
+            if self._mirror_touch:
+                self._release_mirror_touch()
+            view.close_keyboard()
+            self._mirror_kbd_swallow = True
+            return True
+        return True
+
     def _intercept_mirror_sample(self, sample: TouchSample) -> bool:
         if self.detail is not None or self.editor is not None:
             return False
@@ -953,6 +1021,8 @@ class Engine:
                     self._browser_page_view().on_sample(sample, now)
                 except Exception:
                     log.exception("browser page touch failed")
+            elif self._handle_mirror_keyboard_sample(sample, now):
+                pass
             elif self._intercept_mirror_sample(sample):
                 self._handle_mirror_sample(sample, now)
             else:
@@ -1254,6 +1324,8 @@ class Engine:
                 self.last_snapshot = snapshot
                 self.display.submit(self._current_scene_id, self._current_plan, snapshot, frozenset(dirty))
                 self._poll_screenshot_request(now)
+                self._poll_recording_request(now)
+                self._feed_live_recording(snapshot)
 
                 if self.recorder is not None and self.record_seconds > 0 and not self._record_finished:
                     if now >= self._record_begin and now < self._record_end:
@@ -1305,6 +1377,7 @@ class Engine:
         finally:
             self._run_ended = time.monotonic()
             self.metrics.frames = frames
+            self._finish_live_recording_for_shutdown()
             if self.recorder is not None and self.recorder.started:
                 if not self._record_finished:
                     self.recorder.request_finish()
@@ -1462,6 +1535,222 @@ class Engine:
             "recorded_seconds": round(rec.get("frames", 0) / float(self.config.fps), 3),
             "video_fps": self.config.fps,
         }
+
+    # -- control-panel live screen recording -------------------------------
+    def _recording_payload(self) -> dict:
+        return {
+            "state": self._live_rec_state,
+            "path": str(self._live_rec_path) if self._live_rec_path else "",
+            "frames": int(self._live_rec_frames),
+            "dropped": int(self._live_rec_dropped),
+            "error": self._live_rec_error,
+            "elapsed_s": round(float(self._live_rec_elapsed), 3),
+            "max_seconds": round(float(self._live_rec_max_s), 3),
+            "id": self._live_rec_id,
+            "updated_unix": time.time(),
+        }
+
+    def _write_recording_status(self) -> None:
+        with self._rec_lock:
+            payload = self._recording_payload()
+            path = recording_status_path()
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(payload), encoding="utf-8")
+                os.replace(tmp, path)
+            except Exception:
+                pass
+
+    def _read_recording_status(self) -> dict:
+        try:
+            return json.loads(recording_status_path().read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    def _feed_live_recording(self, snapshot: bytes) -> None:
+        rec = self._live_recorder
+        if rec is not None:
+            rec.feed(snapshot)
+
+    def _stop_live_recording(self, now: float, request_id: str = "") -> None:
+        rec = self._live_recorder
+        self._live_recorder = None
+        if rec is None:
+            return
+        with self._rec_lock:
+            self._live_rec_elapsed = max(0.0, now - self._live_rec_started_mono)
+            self._live_rec_frames = int(rec.frames_written)
+            self._live_rec_dropped = int(rec.frames_dropped)
+            self._live_rec_state = "finalizing"
+            if request_id:
+                self._live_rec_id = request_id
+            rid = self._live_rec_id
+        rec.request_finish()
+        self._write_recording_status()
+
+        def finalize() -> None:
+            result = rec.wait()
+            err = str(result.get("error") or "")
+            with self._rec_lock:
+                self._live_rec_state = "error" if err else "saved"
+                self._live_rec_error = err
+                self._live_rec_frames = int(result.get("frames") or rec.frames_written)
+                self._live_rec_dropped = int(result.get("dropped") or rec.frames_dropped)
+                frames = self._live_rec_frames
+                if frames > 0:
+                    self._live_rec_elapsed = float(frames) / max(1.0, float(self.config.fps))
+                self._live_rec_id = rid
+            self._write_recording_status()
+            log.info("screen recording finalized: %s", result)
+            if err:
+                log.warning("screen recording failed: %s", err)
+
+        thread = threading.Thread(target=finalize, name="wigimod-live-rec-finalize", daemon=True)
+        self._live_rec_final_thread = thread
+        thread.start()
+
+    def _finish_live_recording_for_shutdown(self) -> None:
+        rec = self._live_recorder
+        self._live_recorder = None
+        if rec is not None:
+            with self._rec_lock:
+                self._live_rec_elapsed = max(0.0, self._run_ended - self._live_rec_started_mono) if self._live_rec_started_mono else self._live_rec_elapsed
+                self._live_rec_frames = int(rec.frames_written)
+                self._live_rec_dropped = int(rec.frames_dropped)
+                self._live_rec_state = "finalizing"
+            rec.request_finish()
+            self._write_recording_status()
+            result = rec.wait()
+            err = str(result.get("error") or "")
+            with self._rec_lock:
+                self._live_rec_state = "error" if err else "saved"
+                self._live_rec_error = err
+                self._live_rec_frames = int(result.get("frames") or rec.frames_written)
+                self._live_rec_dropped = int(result.get("dropped") or rec.frames_dropped)
+                if self._live_rec_frames > 0:
+                    self._live_rec_elapsed = float(self._live_rec_frames) / max(1.0, float(self.config.fps))
+            self._write_recording_status()
+            log.info("screen recording finalized on shutdown: %s", result)
+        thread = self._live_rec_final_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=8.0)
+
+    def _handle_recording_request(self, req: dict, now: float) -> None:
+        rid = str(req.get("id") or f"{int(time.time() * 1000)}")
+        action = str(req.get("action") or "").strip().lower()
+        if action == "start":
+            if self._live_recorder is not None:
+                # Ignore duplicate starts while recording; keep recording state intact.
+                with self._rec_lock:
+                    self._live_rec_error = "already recording"
+                self._write_recording_status()
+                return
+            if self._live_rec_state == "finalizing":
+                with self._rec_lock:
+                    self._live_rec_id = rid
+                self._write_recording_status()
+                return
+            try:
+                out_dir = videos_dir()
+                out_dir.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                path = out_dir / f"wigidash-{stamp}.mp4"
+                n = 2
+                while path.exists():
+                    path = out_dir / f"wigidash-{stamp}-{n}.mp4"
+                    n += 1
+                rec = FrameRecorder(path, width=self.width, height=self.height,
+                                    fps=int(self.config.fps), crf=18, preset="veryfast")
+                rec.start()
+            except Exception as exc:
+                with self._rec_lock:
+                    self._live_rec_state = "error"
+                    self._live_rec_error = f"{type(exc).__name__}: {exc}"
+                    self._live_rec_path = None
+                    self._live_rec_id = rid
+                    self._live_rec_elapsed = 0.0
+                    self._live_rec_frames = 0
+                    self._live_rec_dropped = 0
+                self._write_recording_status()
+                log.warning("screen recording could not start: %s", exc)
+                return
+            self._live_recorder = rec
+            with self._rec_lock:
+                self._live_rec_state = "recording"
+                self._live_rec_path = path
+                self._live_rec_error = ""
+                self._live_rec_frames = 0
+                self._live_rec_dropped = 0
+                self._live_rec_elapsed = 0.0
+                self._live_rec_id = rid
+                try:
+                    max_s = float(req.get("max_seconds") or 0.0)
+                except (TypeError, ValueError):
+                    max_s = 0.0
+                self._live_rec_max_s = max(0.0, max_s)
+                self._live_rec_started_mono = now
+                self._live_rec_started_wall = time.time()
+            self._live_rec_last_status = now
+            self._write_recording_status()
+            log.info("screen recording started: %s", path)
+        elif action == "stop":
+            if self._live_recorder is not None:
+                self._stop_live_recording(now, rid)
+            else:
+                with self._rec_lock:
+                    if self._live_rec_state in ("saved", "error", "idle"):
+                        self._live_rec_id = rid
+                self._write_recording_status()
+
+    def _poll_recording_request(self, now: float) -> None:
+        if now - self._last_recording_check < 0.12:
+            return
+        self._last_recording_check = now
+        if not self._live_rec_initialized:
+            self._live_rec_initialized = True
+            existing = self._read_recording_status()
+            if not existing:
+                self._write_recording_status()
+            elif existing.get("state") in ("recording", "finalizing"):
+                # A previous service process died mid-recording; reset stale state.
+                with self._rec_lock:
+                    self._live_rec_state = "idle"
+                    self._live_rec_error = ""
+                    self._live_rec_path = None
+                    self._live_rec_elapsed = 0.0
+                    self._live_rec_frames = 0
+                    self._live_rec_dropped = 0
+                self._write_recording_status()
+        if self._live_recorder is not None and self._live_rec_max_s > 0:
+            if now - self._live_rec_started_mono >= self._live_rec_max_s:
+                self._stop_live_recording(now, self._live_rec_id or "auto")
+        req_path = recording_request_path()
+        if req_path.exists():
+            try:
+                req = json.loads(req_path.read_text(encoding="utf-8"))
+                if not isinstance(req, dict):
+                    req = {}
+            except Exception as exc:
+                log.warning("recording request unreadable: %s", exc)
+                req = {}
+            try:
+                req_path.unlink()
+            except OSError:
+                pass
+            rid = str(req.get("id") or "")
+            if req and rid and rid != self._live_rec_last_request:
+                self._live_rec_last_request = rid
+                self._handle_recording_request(req, now)
+        if self._live_recorder is not None and self._live_rec_state == "recording":
+            if now - self._live_rec_last_status >= 0.4:
+                self._live_rec_last_status = now
+                rec = self._live_recorder
+                with self._rec_lock:
+                    self._live_rec_elapsed = max(0.0, now - self._live_rec_started_mono)
+                    self._live_rec_frames = int(rec.frames_written)
+                    self._live_rec_dropped = int(rec.frames_dropped)
+                self._write_recording_status()
 
     def _poll_screenshot_request(self, now: float) -> None:
         """Handle a control-panel screenshot request by saving the current frame."""

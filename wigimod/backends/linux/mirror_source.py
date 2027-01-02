@@ -46,6 +46,7 @@ class MirrorSource:
         self._alive = False
         self._last_error = ""
         self._cursor: tuple[bool, float, float] = (False, 0.0, 0.0)
+        self._text_events = 0
 
     def start(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
@@ -55,6 +56,7 @@ class MirrorSource:
         env["PYTHONUNBUFFERED"] = "1"
         with self._lock:
             self._cursor = (False, 0.0, 0.0)
+            self._text_events = 0
         try:
             self._proc = subprocess.Popen(
                 [_worker_python(), "-m", "wigimod.backends.linux.mirror_worker",
@@ -117,6 +119,12 @@ class MirrorSource:
                         with self._lock:
                             self._cursor = (visible, x, y)
                     continue
+                if line.startswith("WIGIMOD-TEXTFIELD "):
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1] == "1":
+                        with self._lock:
+                            self._text_events = min(3, self._text_events + 1)
+                    continue
                 if line:
                     log.info("%s", line)
         except Exception:
@@ -173,6 +181,21 @@ class MirrorSource:
         """Move the host's normal pointer onto the virtual monitor (on demand)."""
         self._send({"cmd": "pointer_move", "x": round(float(nx), 5), "y": round(float(ny), 5)})
 
+    def key_char(self, ch: str) -> None:
+        if ch:
+            self._send({"cmd": "key", "char": str(ch)[0]})
+
+    def key_special(self, name: str) -> None:
+        if name:
+            self._send({"cmd": "key", "key": str(name)})
+
+    def take_textfield_event(self) -> bool:
+        with self._lock:
+            if self._text_events <= 0:
+                return False
+            self._text_events = max(0, self._text_events - 1)
+            return True
+
     def _stop_proc(self) -> None:
         p, self._proc = self._proc, None
         if p is None:
@@ -196,6 +219,7 @@ class MirrorSource:
         with self._lock:
             self._alive = False
             self._cursor = (False, 0.0, 0.0)
+            self._text_events = 0
 
     @property
     def _has_live_proc(self) -> bool:

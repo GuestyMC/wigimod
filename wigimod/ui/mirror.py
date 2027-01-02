@@ -8,6 +8,7 @@ from ..core.state import DashboardState
 from ..platforms.display import Region
 from . import icons
 from . import text as T
+from .keyboard import MetroKeyboard
 from .theme import background_color, draw_page_background, make_palette
 from .tiles.base import fill_rect
 
@@ -25,6 +26,7 @@ class MirrorView:
         self._surface_bytes: bytes | None = None
         self._first_frame_at: float | None = None
         self.palette = make_palette("mirror", "#0050EF", background="#000000")
+        self.keyboard = MetroKeyboard(self.rect, accent=self.palette.accent)
         self._chip = Rect(self.rect.x + 12, self.rect.bottom - 56, 132, 42)
         self._pointer_chip = Rect(self._chip.right + 16, self._chip.y, 142, 42)
         self._cursor: tuple[float, float, bool] | None = None
@@ -57,6 +59,75 @@ class MirrorView:
 
     def clear_cursor(self) -> None:
         self._cursor = None
+
+    # -- desktop on-screen keyboard ---------------------------------------
+    @property
+    def keyboard_open(self) -> bool:
+        return self.keyboard.open
+
+    def open_keyboard(self) -> None:
+        self.keyboard.open_keyboard()
+
+    def close_keyboard(self) -> None:
+        self.keyboard.close_keyboard()
+
+    def keyboard_area_contains(self, x: float, y: float) -> bool:
+        return self.keyboard.contains(x, y)
+
+    def on_keyboard_sample(self, sample, now: float) -> None:
+        self.keyboard.on_sample(sample, now, self._emit_key)
+
+    def _emit_key(self, key: str) -> None:
+        kb = self.keyboard
+        if key == "close":
+            kb.close_keyboard()
+            return
+        if key == "shift":
+            kb.shift = not kb.shift
+            kb._compute_keys()
+            return
+        if key == "sym":
+            kb.layer = "123"
+            kb.shift = False
+            kb._compute_keys()
+            return
+        if key == "abc":
+            kb.layer = "abc"
+            kb.shift = False
+            kb._compute_keys()
+            return
+        source = self.source
+        if key == "del":
+            if source is not None and hasattr(source, "key_special"):
+                try:
+                    source.key_special("backspace")
+                except Exception:
+                    pass
+            return
+        if key == "enter":
+            if source is not None and hasattr(source, "key_special"):
+                try:
+                    source.key_special("enter")
+                except Exception:
+                    pass
+            return
+        if key == "space":
+            ch = " "
+        elif len(key) == 1:
+            if kb.layer == "abc" and kb.shift and key.isalpha():
+                ch = key.upper()
+            else:
+                ch = key
+            if kb.layer == "abc" and key.isalpha():
+                kb.shift = False
+                kb._compute_keys()
+        else:
+            return
+        if source is not None and hasattr(source, "key_char"):
+            try:
+                source.key_char(ch)
+            except Exception:
+                pass
 
     def _ensure_surface(self, now: float) -> None:
         if self.source is None:
@@ -153,6 +224,14 @@ class MirrorView:
               page_idx: int = 0, page_count: int = 1) -> None:
         self.state = state
         draw_page_background(ctx, self.config, self.config.width, self.config.height)
+        source = self.source
+        if source is not None and hasattr(source, "take_textfield_event"):
+            try:
+                if source.take_textfield_event() and not self.keyboard.open:
+                    self.keyboard.open_keyboard()
+            except Exception:
+                pass
+        self.keyboard.update(now)
         self._ensure_surface(now)
         # Poll the host pointer metadata regardless of whether a new video
         # frame arrived: Mutter 50 stops emitting frames on pointer motion, but
@@ -217,6 +296,7 @@ class MirrorView:
                         "semibold", 11.5, ink, 0.72)
         self._draw_chip(ctx)
         self._draw_cursor(ctx)
+        self.keyboard.draw(ctx)
 
     def hit(self, x: float, y: float):
         return None

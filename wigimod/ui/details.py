@@ -696,12 +696,26 @@ class MediaDetail(DetailView):
     def _controls_rect(self) -> Rect:
         return Rect(self.base_rect.x + 210, self.base_rect.y + 424, 560, 78)
 
+    @property
+    def _volume_rect(self) -> Rect:
+        return Rect(self.base_rect.right - DETAIL_PAD - 160, self.base_rect.y + 424, 160, 78)
+
+    def _volume_buttons(self) -> dict[str, Rect]:
+        vr = self._volume_rect
+        y = vr.y + 30
+        return {
+            "media_volume_down": Rect(vr.x, y, 48, 44),
+            "media_volume_mute": Rect(vr.x + 56, y, 48, 44),
+            "media_volume_up": Rect(vr.x + 112, y, 48, 44),
+        }
+
     def build_live_regions(self) -> list[Region]:
         return [
             Region("track", self._track_rect, dynamic=True),
             Region("eq", self._eq_rect, dynamic=True),
             Region("progress", self._progress_rect, dynamic=True),
             Region("controls", self._controls_rect, dynamic=True),
+            Region("volume", self._volume_rect, dynamic=True),
         ]
 
     def _subtitle(self, state: DashboardState) -> str:
@@ -811,16 +825,48 @@ class MediaDetail(DetailView):
         else:
             icons.play(ctx, cr.x + 281, cy, 40, self.ink, alpha)
         icons.skip_next(ctx, cr.x + 450, cy, 32, self.ink, alpha)
+        if media.volume is not None:
+            self._draw_volume(ctx, media)
+
+    def _draw_volume(self, ctx: cairo.Context, media: MediaState) -> None:
+        vr = self._volume_rect
+        fill_rect(ctx, vr.x, vr.y, vr.w, vr.h, self.accent)
+        vol = max(0.0, min(1.0, float(media.volume if media.volume is not None else 0.0)))
+        enabled = media.available and media.can_control
+        alpha = 0.96 if enabled else 0.35
+        T.draw_text(ctx, vr.x, vr.y + 15, "volume", "semibold", 10.5, self.ink, 0.80 * alpha, tracking=1.2)
+        T.draw_text(ctx, vr.right, vr.y + 15, f"{int(round(vol * 100))}%", "semibold", 10.5,
+                    self.ink, 0.88 * alpha, align="right")
+        # Volume bar.
+        by, bh = vr.y + 21, 4
+        fill_rect(ctx, vr.x, by, vr.w, bh, self.ink, 0.24 * alpha)
+        if vol > 0.001:
+            fill_rect(ctx, vr.x, by, max(2.0, vr.w * vol), bh, self.ink, 0.96 * alpha)
+        muted = vol <= 0.005
+        for action, rect in self._volume_buttons().items():
+            fill_rect(ctx, rect.x, rect.y, rect.w, rect.h, (0.0, 0.0, 0.0), 0.18 * alpha)
+            cx_, cy_ = rect.x + rect.w / 2.0, rect.y + rect.h / 2.0
+            if action == "media_volume_down":
+                icons.minus(ctx, cx_, cy_, 20, self.ink, alpha, width=2.6)
+            elif action == "media_volume_up":
+                icons.plus(ctx, cx_, cy_, 20, self.ink, alpha, width=2.6)
+            else:
+                icons.volume(ctx, cx_, cy_, 24, self.ink, alpha, muted=muted)
 
     def handle_tap(self, x: float, y: float, state: DashboardState) -> str | None:
         action = super().handle_tap(x, y, state)
         if action:
             return action
         br = self.base_rect
+        media = state.media
+        if media.available and media.volume is not None:
+            for name, rect in self._volume_buttons().items():
+                if rect.contains(x, y):
+                    return name
         cr = self._controls_rect
         cx = cr.x + cr.w / 2.0
         if (br.y + 396 <= y <= br.bottom and br.x + 96 <= x <= br.right - 96
-                and state.media.available):
+                and media.available):
             if x <= cx - 80:
                 return "media_previous"
             if x <= cx + 80:

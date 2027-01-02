@@ -136,6 +136,43 @@ def test_media_detail_transport_buttons_dispatch_controls():
     assert calls == []
 
 
+def test_media_detail_volume_controls_dispatch_and_render():
+    from wigimod.platforms.media import MediaState
+    import cairo
+    eng = make_engine()
+    calls = []
+    class StubMedia:
+        def control(self, action): calls.append(action)
+    eng.media = StubMedia()
+    md = MediaState(available=True, player="Test", title="Long title that wraps nicely", artist="Artist",
+                    playback_status="Playing", position_s=1, length_s=10, can_control=True, volume=0.50)
+    eng.state.apply_media_update(200, md, None, 1.0)
+    inject(eng, "tap", *MEDIA_C, 1.0)
+    detail = eng.detail
+    assert detail is not None and detail.tile_type == "media"
+    assert any(r.id == "volume" for r in detail.regions)
+    rects = detail._volume_buttons()
+    expected = {"media_volume_down": "volume_down", "media_volume_mute": "mute",
+                "media_volume_up": "volume_up"}
+    for idx, (name, action) in enumerate(expected.items()):
+        r = rects[name]
+        inject(eng, "tap", r.x + r.w / 2, r.y + r.h / 2, 2.0 + idx * 0.5)
+        assert calls[-1] == action
+    # Render the detail; title/descenders and volume controls must not error.
+    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, 1024, 600)
+    ctx = cairo.Context(surf)
+    detail.frame(ctx, eng.state, 3.0, set())
+    # No volume metadata: controls are hidden and the right-side area does not
+    # steal transport taps in the usual button positions.
+    eng.state.apply_media_update(201, MediaState(available=True, title="Song", artist="Artist",
+                                                playback_status="Playing", length_s=10,
+                                                can_control=True, volume=None), None, 3.5)
+    assert detail.handle_tap(rects["media_volume_up"].x + 10, rects["media_volume_up"].y + 10, eng.state) is None
+    cr = detail._controls_rect
+    inject(eng, "tap", cr.x + 120, cr.y + cr.h / 2, 4.0)
+    assert calls[-1] == "previous"
+
+
 def test_touch_samples_flow_into_navigation():
     eng = make_engine()
     t0 = 100.0

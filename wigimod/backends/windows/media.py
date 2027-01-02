@@ -24,7 +24,7 @@ from ...platforms.media import MediaProvider, MediaState
 
 log = logging.getLogger("wigimod.windows.media")
 
-_ACTIONS = {"play_pause", "next", "previous", "play", "pause"}
+_ACTIONS = {"play_pause", "next", "previous", "play", "pause", "volume_up", "volume_down", "mute"}
 _STATUS_MAP = {
     "playing": "Playing", "play": "Playing",
     "paused": "Paused", "pause": "Paused",
@@ -52,6 +52,12 @@ def _media_from_dict(data: dict, now: float) -> MediaState:
         length = float(data.get("length_s", data.get("length", 0.0)) or 0.0)
     except (TypeError, ValueError):
         length = 0.0
+    volume = None
+    if data.get("volume") is not None:
+        try:
+            volume = max(0.0, min(1.0, float(data.get("volume"))))
+        except (TypeError, ValueError):
+            volume = None
     return MediaState(
         available=True,
         player=str(data.get("player") or data.get("app") or ""),
@@ -64,6 +70,7 @@ def _media_from_dict(data: dict, now: float) -> MediaState:
         art_url=str(data.get("art_url") or ""),
         updated_mono=now,
         can_control=bool(data.get("can_control", True)),
+        volume=volume,
     )
 
 

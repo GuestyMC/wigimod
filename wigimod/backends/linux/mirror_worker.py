@@ -1,7 +1,7 @@
 """Interactive desktop mirror worker (portal Video+RemoteDesktop via PipeWire).
 
 Talks to xdg-desktop-portal:
-  * RemoteDesktop.CreateSession / SelectDevices (TOUCHSCREEN + POINTER fallback)
+  * RemoteDesktop.CreateSession / SelectDevices (KEYBOARD + TOUCHSCREEN + POINTER fallback)
   * ScreenCast.SelectSources (VIRTUAL extra monitor; cursor metadata for the native helper, embedded fallback for GStreamer) on the same session
   * RemoteDesktop.Start (one system permission prompt; restore token saved)
   * ScreenCast.OpenPipeWireRemote -> gst-launch-1.0 pipewiresrc -> raw BGRx frames on stdout
@@ -11,6 +11,7 @@ Stdin accepts newline-delimited JSON commands from MirrorSource:
   {"cmd":"touch_move","x":0.0..1.0,"y":0.0..1.0}
   {"cmd":"touch_up"}
   {"cmd":"pointer_move","x":0.0..1.0,"y":0.0..1.0}   (warp host pointer on demand)
+  {"cmd":"key","char":"a"} | {"cmd":"key","key":"backspace|enter|tab"}
   {"cmd":"quit"}
 
 Runs in its own plain-Python process (not the CAP_SYS_NICE python-rt binary) so
@@ -18,8 +19,10 @@ the portal can open /proc/<pid>/root and show the consent dialog.
 """
 from __future__ import annotations
 
+from collections import deque
 import ctypes
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -36,7 +39,136 @@ PORTAL_PATH = "/org/freedesktop/portal/desktop"
 IFACE_REMOTE = "org.freedesktop.portal.RemoteDesktop"
 IFACE_SCREEN = "org.freedesktop.portal.ScreenCast"
 BTN_LEFT = 272  # Linux evdev BTN_LEFT (0x110)
-PROFILE = "virtual-touch-v1"
+KEY_LEFTSHIFT = 42
+PROFILE = "virtual-touch-keyboard-v1"
+
+# Linux evdev keycodes for a US QWERTY keyboard (the on-screen keyboard's layout).
+_CHAR_KEYS = {
+    "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "0": 11,
+    "-": 12, "=": 13, "q": 16, "w": 17, "e": 18, "r": 19, "t": 20, "y": 21, "u": 22,
+    "i": 23, "o": 24, "p": 25, "[": 26, "]": 27, "a": 30, "s": 31, "d": 32, "f": 33,
+    "g": 34, "h": 35, "j": 36, "k": 37, "l": 38, ";": 39, "'": 40, "`": 41, "\\": 43,
+    "z": 44, "x": 45, "c": 46, "v": 47, "b": 48, "n": 49, "m": 50, ",": 51, ".": 52,
+    "/": 53, " ": 57,
+}
+_SHIFTED_CHARS = {
+    "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8",
+    "(": "9", ")": "0", "_": "-", "+": "=", "{": "[", "}": "]", "|": "\\", ":": ";",
+    '"': "'", "~": "`", "<": ",", ">": ".", "?": "/",
+}
+_SPECIAL_KEYS = {"backspace": 14, "tab": 15, "enter": 28, "escape": 1, "space": 57}
+
+
+def char_to_keycode(ch: str) -> tuple[int, bool] | None:
+    """Map one printable ASCII character to (evdev keycode, needs_shift)."""
+    if len(ch) != 1:
+        return None
+    if ch in _SHIFTED_CHARS:
+        return _CHAR_KEYS[_SHIFTED_CHARS[ch]], True
+    if ch.isalpha():
+        low = ch.lower()
+        code = _CHAR_KEYS.get(low)
+        return (code, ch.isupper()) if code is not None else None
+    code = _CHAR_KEYS.get(ch)
+    return (code, False) if code is not None else None
+
+
+def _rects_overlap(x: float, y: float, w: float, h: float,
+                   mx: float, my: float, mw: float, mh: float) -> bool:
+    return x < mx + mw and x + w > mx and y < my + mh and y + h > my
+
+
+def _subtree_has_focused_editable(root, Atspi) -> bool:
+    queue = deque([(root, 0)])
+    visited = 0
+    while queue and visited < 3200:
+        acc, depth = queue.popleft()
+        visited += 1
+        try:
+            states = acc.get_state_set()
+        except Exception:
+            states = None
+        if states is not None:
+            try:
+                focused = bool(states.contains(Atspi.StateType.FOCUSED))
+            except Exception:
+                focused = False
+            if focused:
+                try:
+                    editable = bool(states.contains(Atspi.StateType.EDITABLE))
+                except Exception:
+                    editable = False
+                if editable:
+                    return True
+                try:
+                    role = str(acc.get_role_name() or "")
+                except Exception:
+                    role = ""
+                if role in ("terminal", "entry", "text", "password text"):
+                    return True
+        if depth >= 14:
+            continue
+        try:
+            n = int(acc.get_child_count())
+        except Exception:
+            n = 0
+        for i in range(min(n, 96)):
+            try:
+                child = acc.get_child_at_index(i)
+            except Exception:
+                child = None
+            if child is not None:
+                queue.append((child, depth + 1))
+    return False
+
+
+def focused_editable_on_monitor(monitor_rect: tuple[int, int, int, int] | None) -> bool:
+    """True when an AT-SPI-accessible text field on ``monitor_rect`` has focus."""
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+        desk = Atspi.get_desktop(0)
+    except Exception:
+        return False
+    if desk is None:
+        return False
+    try:
+        app_count = min(int(desk.get_child_count()), 64)
+    except Exception:
+        return False
+    for ai in range(app_count):
+        try:
+            app = desk.get_child_at_index(ai)
+        except Exception:
+            app = None
+        if app is None:
+            continue
+        try:
+            win_count = min(int(app.get_child_count()), 64)
+        except Exception:
+            continue
+        for wi in range(win_count):
+            try:
+                win = app.get_child_at_index(wi)
+            except Exception:
+                win = None
+            if win is None:
+                continue
+            if monitor_rect is not None:
+                try:
+                    ext = win.get_extents(Atspi.CoordType.SCREEN)
+                except Exception:
+                    continue
+                if ext.width <= 1 or ext.height <= 1:
+                    continue
+                if not _rects_overlap(float(ext.x), float(ext.y), float(ext.width), float(ext.height),
+                                      float(monitor_rect[0]), float(monitor_rect[1]),
+                                      float(monitor_rect[2]), float(monitor_rect[3])):
+                    continue
+            if _subtree_has_focused_editable(win, Atspi):
+                return True
+    return False
 
 
 def find_capture_helper() -> Path | None:
@@ -269,6 +401,7 @@ def run(argv: list[str]) -> int:
         except Exception:
             pass
 
+    host_x11_width = _x11_root_width()
     restore = None
     try:
         saved = json.loads(TOKEN_PATH.read_text())
@@ -286,7 +419,7 @@ def run(argv: list[str]) -> int:
         sess = str(res.get("session_handle") or
                    f"/org/freedesktop/portal/desktop/session/{sender}/{session_token}")
         dev_opts = {
-            "types": GLib.Variant("u", 4 | 2),   # TOUCHSCREEN + POINTER fallback
+            "types": GLib.Variant("u", 1 | 4 | 2),   # KEYBOARD + TOUCHSCREEN + POINTER fallback
             "persist_mode": GLib.Variant("u", 2),
         }
         if use_restore and restore:
@@ -348,7 +481,10 @@ def run(argv: list[str]) -> int:
             pass
     devices = int(res.get("devices") or 0)
     streams = res.get("streams") or []
+    monitor_rect = (host_x11_width, 0, out_w, out_h) if host_x11_width > 0 else None
     log(f"devices={devices} streams={streams!r}")
+    if not (devices & 1):
+        log("keyboard permission was not granted; desktop on-screen keyboard is disabled")
     node_id = int(streams[0][0])
     props = streams[0][1] if len(streams[0]) > 1 and isinstance(streams[0][1], dict) else {}
     # Virtual streams intentionally have no size in the Start() response;
@@ -456,8 +592,71 @@ def run(argv: list[str]) -> int:
         ny = max(0.0, min(1.0, float(ny)))
         return max(0.0, min(float(stream_w - 1), nx * stream_w)), max(0.0, min(float(stream_h - 1), ny * stream_h))
 
+    focus_lock = threading.Lock()
+    focus_token = 0
+
+    def cancel_focus_check() -> None:
+        nonlocal focus_token
+        with focus_lock:
+            focus_token += 1
+
+    def schedule_focus_check() -> None:
+        nonlocal focus_token
+        if not (devices & 1):
+            return
+        with focus_lock:
+            focus_token += 1
+            token = focus_token
+
+        def work() -> None:
+            for delay in (0.10, 0.12, 0.14):
+                time.sleep(delay)
+                with focus_lock:
+                    if token != focus_token:
+                        return
+                try:
+                    found = focused_editable_on_monitor(monitor_rect)
+                except Exception:
+                    found = False
+                if found:
+                    with focus_lock:
+                        if token != focus_token:
+                            return
+                    try:
+                        os.write(2, b"WIGIMOD-TEXTFIELD 1\n")
+                    except Exception:
+                        pass
+                    return
+        threading.Thread(target=work, name="wigimod-text-focus", daemon=True).start()
+
+    def send_keycode(code: int, state: int) -> None:
+        notify("NotifyKeyboardKeycode", "(oa{sv}iu)", (session, {}, int(code), int(state)))
+
+    def tap_keycode(code: int, shift: bool = False) -> None:
+        if shift:
+            send_keycode(KEY_LEFTSHIFT, 1)
+        send_keycode(code, 1)
+        send_keycode(code, 0)
+        if shift:
+            send_keycode(KEY_LEFTSHIFT, 0)
+
+    def type_char(ch: str) -> None:
+        mapped = char_to_keycode(ch)
+        if mapped is not None:
+            tap_keycode(mapped[0], mapped[1])
+
+    def press_special(name: str) -> None:
+        code = _SPECIAL_KEYS.get(str(name).lower())
+        if code is not None:
+            tap_keycode(code, False)
+
+    touch = {"down": False, "x": 0.0, "y": 0.0, "moved": False}
+
     def touch_down(nx: float, ny: float) -> None:
         sx, sy = norm_to_stream(nx, ny)
+        cancel_focus_check()
+        touch["down"] = True
+        touch["x"], touch["y"], touch["moved"] = float(nx), float(ny), False
         stop["touch"] = True
         # Touchscreen events map reliably through the virtual stream (including
         # the GNOME top bar) and do not hijack the host's hardware pointer.
@@ -472,6 +671,11 @@ def run(argv: list[str]) -> int:
     def touch_move(nx: float, ny: float) -> None:
         if not stop["touch"]:
             return
+        if touch["down"] and not touch["moved"]:
+            dx = (float(nx) - touch["x"]) * stream_w
+            dy = (float(ny) - touch["y"]) * stream_h
+            if math.hypot(dx, dy) > 12.0:
+                touch["moved"] = True
         sx, sy = norm_to_stream(nx, ny)
         if devices & 4:
             notify("NotifyTouchMotion", "(oa{sv}uudd)", (session, {}, node_id, slot, float(sx), float(sy)))
@@ -482,11 +686,17 @@ def run(argv: list[str]) -> int:
         if not stop["touch"]:
             return
         stop["touch"] = False
+        clean_tap = bool(touch["down"] and not touch["moved"])
+        touch["down"] = False
         if devices & 4:
             notify("NotifyTouchUp", "(oa{sv}u)", (session, {}, slot))
         elif devices & 2 and stop["button"]:
             notify("NotifyPointerButton", "(oa{sv}iu)", (session, {}, BTN_LEFT, 0))
             stop["button"] = False
+        if clean_tap:
+            schedule_focus_check()
+        else:
+            cancel_focus_check()
 
     def handle_line(line: bytes) -> None:
         try:
@@ -505,6 +715,14 @@ def run(argv: list[str]) -> int:
         elif cmd == "pointer_move" and (devices & 2):
             sx, sy = norm_to_stream(msg.get("x", 0.0), msg.get("y", 0.0))
             notify("NotifyPointerMotionAbsolute", "(oa{sv}udd)", (session, {}, node_id, float(sx), float(sy)))
+        elif cmd == "key" and (devices & 1):
+            special = msg.get("key")
+            if isinstance(special, str) and special:
+                press_special(special)
+            else:
+                ch = msg.get("char")
+                if isinstance(ch, str) and ch:
+                    type_char(ch[0])
         elif cmd == "quit":
             stop["flag"] = True
 

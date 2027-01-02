@@ -84,7 +84,7 @@ metadata for the authoritative license files.
 
 The Linux build uses system packages whose licenses remain with those
 projects: Python, PyGObject, GTK 4, Cairo, NumPy, Pillow, PyUSB, libusb,
-PipeWire, GStreamer, xdg-desktop-portal, and FFmpeg (optional recording), plus
+PipeWire, GStreamer, xdg-desktop-portal, at-spi2-core (desktop text-field detection), and FFmpeg (recording), plus
 the system libraries used by the bundled Playwright WebKit engine (GTK/GLib,
 GStreamer, libsoup, ICU, fontconfig/freetype, and related graphics/codec
 libraries). WigiMod imports these at runtime and does not redistribute them

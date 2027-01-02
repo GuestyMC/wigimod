@@ -9,6 +9,8 @@ import time
 
 from ..core.rtsched import promote_current_thread
 
+VOLUME_STEP = 0.05
+
 
 @dataclass(frozen=True)
 class MediaState:
@@ -23,6 +25,7 @@ class MediaState:
     art_url: str = ""
     updated_mono: float = 0.0
     can_control: bool = False
+    volume: float | None = None     # 0.0..1.0 when the player exposes volume
 
     @property
     def playing(self) -> bool:
@@ -35,7 +38,7 @@ class MediaProvider(ABC):
         raise NotImplementedError
 
     def control(self, action: str) -> None:
-        """action: play_pause | next | previous"""
+        """action: play_pause | next | previous | play | pause | volume_up | volume_down | mute"""
         pass
 
     def close(self) -> None:
@@ -71,7 +74,8 @@ class MediaService:
             pass
 
     def control(self, action: str) -> None:
-        if action in ("play_pause", "next", "previous"):
+        if action in ("play_pause", "next", "previous", "play", "pause",
+                      "volume_up", "volume_down", "mute"):
             self._commands.put(action)
             if action == "play_pause":
                 # Optimistic feedback so the tap feels instant; the worker

@@ -2,7 +2,7 @@
 %global __os_install_post %{nil}
 
 Name:           wigimod
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Metro live-tile dashboard for G.SKILL WigiDash (Linux and Windows)
 License:        MIT AND OFL-1.1 AND GPL-3.0-or-later AND LGPL-2.1-or-later AND Apache-2.0 AND BSD-3-Clause AND Zlib
@@ -16,6 +16,8 @@ Requires:       python3-cairo
 Requires:       python3-pillow
 Requires:       python3-gobject
 Requires:       gtk4
+Requires:       at-spi2-core
+Requires:       ffmpeg
 Requires:       python3-numpy
 Requires:       python3-pyusb
 Requires:       libusb1
@@ -93,6 +95,14 @@ gtk-update-icon-cache /usr/share/icons/hicolor >/dev/null 2>&1 || true
 %license %{_licensedir}/%{name}/libjpeg-turbo8-copyright
 
 %changelog
+* Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.2.0-1
+- Add a desktop on-screen keyboard that opens when tapping text fields in the
+  mirrored desktop (AT-SPI focus detection + portal keyboard injection).
+- Add screen recording start/stop tiles to the control panel, saving H.264
+  MP4s to ~/Videos/WigiMod (up to 5 minutes, via the live service).
+- Add MPRIS volume down/mute/up controls to the Now Playing detail view.
+- Fix the webpage-field keyboard being dismissed by a digitizer bounce tap and
+  fix clipped descenders in large detail-view titles.
 * Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.1.0-1
 - Replace the old headless browser backend with a persistent Playwright
   WebKit browser (persistent profile, reusable page/process, DOM text-field

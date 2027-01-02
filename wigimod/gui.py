@@ -330,6 +330,48 @@ def _make_art(key: str, w: float, h: float):
             # Shutter flash dot.
             ctx.set_source_rgba(1.0, 0.78, 0.28, 0.95)
             ctx.arc(cx_ + cw_ * 0.55, cy_ - ch_ * 0.62, min(w, h) * 0.025, 0, math.tau); ctx.fill()
+        elif key == "record":
+            g = cairo.LinearGradient(0, 0, w, h)
+            g.add_color_stop_rgb(0.0, 0.16, 0.04, 0.16)
+            g.add_color_stop_rgb(0.50, 0.52, 0.06, 0.18)
+            g.add_color_stop_rgb(1.0, 0.96, 0.18, 0.22)
+            ctx.set_source(g); ctx.paint()
+            # Flat camcorder body + lens + recording dot.
+            cx_, cy_ = w * 0.68, h * 0.47
+            bw_, bh_ = min(w, h) * 0.34, min(w, h) * 0.24
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.94)
+            ctx.rectangle(cx_ - bw_ * 0.55, cy_ - bh_ * 0.5, bw_, bh_ * 1.0)
+            ctx.fill()
+            _poly(ctx, [(cx_ + bw_ * 0.50, cy_ - bh_ * 0.08),
+                        (cx_ + bw_ * 0.88, cy_ - bh_ * 0.34),
+                        (cx_ + bw_ * 0.88, cy_ + bh_ * 0.34),
+                        (cx_ + bw_ * 0.50, cy_ + bh_ * 0.08)], (1.0, 1.0, 1.0, 0.94))
+            ctx.set_source_rgba(0.52, 0.06, 0.16, 0.96)
+            ctx.arc(cx_ - bw_ * 0.05, cy_, bh_ * 0.27, 0, math.tau); ctx.fill()
+            ctx.set_source_rgba(1.0, 0.30, 0.28, 0.98)
+            ctx.arc(cx_ - bw_ * 0.05, cy_, bh_ * 0.15, 0, math.tau); ctx.fill()
+            ctx.set_source_rgba(1.0, 0.80, 0.78, 0.75)
+            ctx.set_line_width(max(2.0, h * 0.008))
+            ctx.arc(cx_ - bw_ * 0.05, cy_, bh_ * 0.38, 3.55, 5.5); ctx.stroke()
+        elif key == "videos":
+            g = cairo.LinearGradient(0, 0, w, h)
+            g.add_color_stop_rgb(0.0, 0.04, 0.14, 0.28)
+            g.add_color_stop_rgb(0.55, 0.08, 0.30, 0.48)
+            g.add_color_stop_rgb(1.0, 0.12, 0.48, 0.64)
+            ctx.set_source(g); ctx.paint()
+            # Film-strip / play glyph.
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.90)
+            ctx.set_line_width(max(2.0, min(w, h) * 0.016))
+            ctx.rectangle(w * 0.28, h * 0.22, w * 0.44, h * 0.38)
+            ctx.stroke()
+            _poly(ctx, [(w * 0.46, h * 0.30), (w * 0.60, h * 0.41), (w * 0.46, h * 0.52)],
+                  (1.0, 1.0, 1.0, 0.94))
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.55)
+            for i in range(4):
+                x = w * (0.30 + i * 0.10)
+                ctx.rectangle(x, h * 0.18, w * 0.05, h * 0.035)
+                ctx.rectangle(x, h * 0.605, w * 0.05, h * 0.035)
+                ctx.fill()
         elif key == "login":
             g = cairo.LinearGradient(0, 0, w, h)
             g.add_color_stop_rgb(0.0, 0.18, 0.22, 0.62)
@@ -632,6 +674,8 @@ class ControlPanel:
         self._logs_tick = 0.0
         self._stats_tick = 0.0
         self._status_tick = 0.0
+        self._rec_tick = 0.0
+        self._rec_status: dict = {}
         self._pivot_size = 0
         self._metrics: dict | None = None
         self._metrics_live = False
@@ -1078,6 +1122,13 @@ class ControlPanel:
                                        self._toggle_autostart_from_tile,
                                        lambda: "on" if self._autostart else "off", lsize=36)
         self.autostart_tile = self.home_tiles["login"]
+        self.home_tiles["record"] = add("record", "screen record", 0, 3, 4, 1,
+                                        self._toggle_recording, self._recording_subtitle, lsize=42)
+        self.home_tiles["record"].button.set_tooltip_text(
+            "start or stop recording the rendered WigiDash screen to an MP4 (up to 5 minutes)")
+        self.home_tiles["videos"] = add("videos", "videos", 4, 3, 2, 1,
+                                        self._open_videos, lsize=42)
+        self.home_tiles["videos"].button.set_tooltip_text("open the WigiMod screen recordings folder")
         self._val_bright = lambda: int(self.sl_bright.get_value()) if hasattr(self, "sl_bright") else 80
 
     # -- dashboard page ----------------------------------------------------
@@ -1414,6 +1465,7 @@ class ControlPanel:
             "drag to scroll webpages; swipe right goes back",
             "tap the address bar in the browser for the on-screen keyboard",
             "browser back / forward / home step through per-tab history; configure it in the browser tab",
+            "desktop text fields: tap a text box in the mirrored desktop to open the on-screen keyboard; keys are injected into the focused host app",
         )
         for line in lines:
             l = Gtk.Label(label=line, xalign=0)
@@ -1874,6 +1926,9 @@ class ControlPanel:
             self._stats_tick = now
             self._update_stats()
             self._update_meter()
+        if now - self._rec_tick >= 0.8:
+            self._rec_tick = now
+            self._refresh_recording_status()
         if now - self._logs_tick >= 0.9:
             self._logs_tick = now
             if self._page == "log" or True:
@@ -2130,6 +2185,130 @@ class ControlPanel:
         self._service("restart")
         if hasattr(self, "sl_bright"):
             self.home_tiles["brightness"].art.queue_draw()
+
+    # -- screen recording --------------------------------------------------
+    @staticmethod
+    def _read_recording_status_file() -> dict:
+        from .core.paths import recording_status_path
+        try:
+            data = json.loads(recording_status_path().read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _refresh_recording_status(self, force: bool = False) -> None:
+        status = self._read_recording_status_file()
+        changed = status != self._rec_status
+        self._rec_status = status
+        if force or changed or status.get("state") == "recording":
+            tile = getattr(self, "home_tiles", {}).get("record")
+            if tile is not None:
+                tile.art.queue_draw()
+
+    def _recording_subtitle(self) -> str:
+        status = self._rec_status or {}
+        state = str(status.get("state") or "idle")
+        if state == "recording":
+            elapsed = float(status.get("elapsed_s") or 0.0)
+            updated = float(status.get("updated_unix") or 0.0)
+            if updated:
+                elapsed += max(0.0, time.time() - updated)
+            m, sec = divmod(max(0, int(elapsed)), 60)
+            return f"rec {m}:{sec:02d}"
+        if state == "finalizing":
+            return "saving…"
+        if state == "error":
+            return "error"
+        if state == "saved":
+            return "saved"
+        return "idle"
+
+    def _write_recording_request(self, action: str, max_seconds: int = 300) -> str:
+        from .core.paths import recording_request_path
+        rid = f"{int(time.time() * 1000)}-{os.getpid()}"
+        req_path = recording_request_path()
+        payload = {"id": rid, "action": action, "requested": time.time(),
+                   "max_seconds": int(max_seconds)}
+        req_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = req_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        os.replace(tmp, req_path)
+        return rid
+
+    def _toggle_recording(self) -> None:
+        from .core.paths import videos_dir
+        self._refresh_recording_status(force=True)
+        if not _is_active():
+            self.msg.set_text("service is stopped — start it to record the screen")
+            return
+        state = str((self._rec_status or {}).get("state") or "idle")
+        try:
+            if state == "recording":
+                rid = self._write_recording_request("stop")
+                self.msg.set_text("stopping screen recording…")
+                self._wait_recording(rid, "stop")
+            elif state == "finalizing":
+                self.msg.set_text("saving screen recording…")
+                self._wait_recording(str((self._rec_status or {}).get("id") or ""), "finalizing")
+            else:
+                rid = self._write_recording_request("start", max_seconds=300)
+                self.msg.set_text("starting screen recording…")
+                self._wait_recording(rid, "start")
+        except Exception as exc:
+            self.msg.set_text(f"screen recording failed: {exc}")
+
+    @staticmethod
+    def _short_path(path: Path) -> str:
+        try:
+            return "~/" + str(path.relative_to(Path.home()))
+        except Exception:
+            return str(path)
+
+    def _wait_recording(self, rid: str, action: str) -> None:
+        deadline = time.monotonic() + (40.0 if action == "stop" else 6.0)
+
+        def poll() -> bool:
+            status = self._read_recording_status_file()
+            if status:
+                self._rec_status = status
+                tile = getattr(self, "home_tiles", {}).get("record")
+                if tile is not None:
+                    tile.art.queue_draw()
+            state = str(status.get("state") or "")
+            sid = str(status.get("id") or "")
+            matches = (not rid) or sid == rid
+            if action in ("start", "finalizing") and state == "recording" and matches:
+                path = Path(str(status.get("path") or ""))
+                where = self._short_path(path) if str(path) else "videos folder"
+                self.msg.set_text(f"recording · {where}")
+                return False
+            if action in ("stop", "finalizing") and state in ("saved", "error") and matches:
+                if state == "saved":
+                    path = Path(str(status.get("path") or ""))
+                    self.msg.set_text(f"screen recording saved · {self._short_path(path)}")
+                else:
+                    self.msg.set_text(f"screen recording failed · {status.get('error') or 'unknown error'}")
+                self._refresh_recording_status(force=True)
+                return False
+            if action == "start" and state == "error" and matches:
+                self.msg.set_text(f"screen recording failed · {status.get('error') or 'unknown error'}")
+                self._refresh_recording_status(force=True)
+                return False
+            if time.monotonic() >= deadline:
+                self.msg.set_text("screen recording request timed out — is the service running?")
+                return False
+            return True
+
+        self.GLib.timeout_add(180, poll)
+
+    def _open_videos(self) -> None:
+        try:
+            from .core.paths import videos_dir
+            p = videos_dir()
+            p.mkdir(parents=True, exist_ok=True)
+            subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as exc:
+            self.msg.set_text(f"could not open videos folder: {exc}")
 
     # -- misc actions ------------------------------------------------------
     def _take_screenshot(self) -> None:

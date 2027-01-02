@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-VERSION=1.1.0
+VERSION=1.2.0
 STAGE="$ROOT/packaging/rpmbuild"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/SOURCES" "$STAGE/BUILD" "$STAGE/RPMS" "$STAGE/SRPMS" "$STAGE/BUILDROOT" "$STAGE/SPECS"

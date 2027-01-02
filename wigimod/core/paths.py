@@ -85,12 +85,46 @@ def screenshots_dir() -> Path:
     return Path.home() / "Pictures" / "WigiMod"
 
 
+def videos_dir() -> Path:
+    env = os.environ.get("WIGIMOD_VIDEO_DIR", "").strip()
+    if env:
+        return Path(env).expanduser()
+    if is_windows():
+        base = os.environ.get("USERPROFILE")
+        return (Path(base) if base else Path.home()) / "Videos" / "WigiMod"
+    videos = os.environ.get("XDG_VIDEOS_DIR", "").strip()
+    if not videos:
+        cfg = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "user-dirs.dirs"
+        try:
+            for line in cfg.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if line.startswith("XDG_VIDEOS_DIR="):
+                    val = line.split("=", 1)[1].strip().strip('"')
+                    if val.startswith("$HOME"):
+                        val = str(Path.home()) + val[len("$HOME"):]
+                    videos = val
+                    break
+        except Exception:
+            pass
+    if videos:
+        return Path(videos).expanduser() / "WigiMod"
+    return Path.home() / "Videos" / "WigiMod"
+
+
 def screenshot_request_path() -> Path:
     return cache_dir() / "screenshot-request.json"
 
 
 def screenshot_result_path() -> Path:
     return cache_dir() / "screenshot-result.json"
+
+
+def recording_request_path() -> Path:
+    return cache_dir() / "recording-request.json"
+
+
+def recording_status_path() -> Path:
+    return cache_dir() / "recording-status.json"
 
 
 def default_config_path() -> Path:

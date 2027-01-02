@@ -110,8 +110,11 @@ class _BridgeState:
             self.scroll(1, x, y)
         elif typ == "scroll_up":
             self.scroll(-1, x, y)
-        elif typ in ("media_play_pause", "media_next", "media_previous", "media_play", "media_pause"):
+        elif typ in ("media_play_pause", "media_next", "media_previous", "media_play", "media_pause",
+                     "media_volume_up", "media_volume_down", "media_volume_mute"):
             action = typ[len("media_"):] if typ.startswith("media_") else typ
+            if action == "volume_mute":
+                action = "mute"
             if self.media_service is not None:
                 self.media_service.control(action)
         elif typ == "media":

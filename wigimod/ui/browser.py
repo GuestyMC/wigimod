@@ -150,6 +150,7 @@ class BrowserView:
         self._url_cache: tuple[tuple[str, float, float], str] | None = None
         self._last_activation: tuple[float, float, float, str] | None = None
         self._last_key_activation: tuple[float, float, float, str] | None = None
+        self._last_content_tap: tuple[float, float, float] | None = None
         self._input_grace_until: float = -1e9
         self._content_tap_suppress_until: float = -1e9
 
@@ -1140,6 +1141,20 @@ class BrowserView:
         self._last_activation = (now, x, y, kind)
         return True
 
+    def _allow_content_tap(self, now: float, x: float, y: float) -> bool:
+        """Suppress a digitizer bounce/duplicate tap on the webpage content.
+
+        The panel can report a second tap-like contact right after opening the
+        field keyboard; without this debounce that bounce lands on the content
+        and immediately dismisses the keyboard again.
+        """
+        last = self._last_content_tap
+        if (last is not None and now - last[0] < 0.34
+                and abs(x - last[1]) < 64 and abs(y - last[2]) < 64):
+            return False
+        self._last_content_tap = (now, x, y)
+        return True
+
     def _allow_key(self, now: float, x: float, y: float, key: str) -> bool:
         last = self._last_key_activation
         if (last is not None and now - last[0] < 0.09 and last[3] == key
@@ -1328,12 +1343,13 @@ class BrowserView:
                 if (self._state.status == "error" and self._retry_rect().contains(sx, sy)
                         and now >= self._input_grace_until):
                     self.retry()
-                elif self._keyboard_open:
-                    self._close_keyboard()
-                elif (now >= self._content_tap_suppress_until
-                      and self._hit_text_field(sx, sy)):
-                    # Only actual DOM text fields open the on-screen keyboard.
-                    self._open_keyboard(fresh=True, initial="")
+                elif self._allow_content_tap(now, sx, sy):
+                    if self._keyboard_open:
+                        self._close_keyboard()
+                    elif (now >= self._content_tap_suppress_until
+                          and self._hit_text_field(sx, sy)):
+                        # Only actual DOM text fields open the on-screen keyboard.
+                        self._open_keyboard(fresh=True, initial="")
             elif now - p["last_t"] > 0.12:
                 self._velocity = 0.0
 

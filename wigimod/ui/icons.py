@@ -183,3 +183,46 @@ def refresh(ctx: cairo.Context, cx: float, cy: float, size: float, color, alpha:
     ctx.close_path()
     ctx.fill()
     ctx.restore()
+
+def minus(ctx: cairo.Context, cx: float, cy: float, size: float, color, alpha: float = 1.0, width: float = 2.4) -> None:
+    s = size
+    _setup(ctx, color, alpha, width)
+    ctx.move_to(cx - s * 0.45, cy)
+    ctx.line_to(cx + s * 0.45, cy)
+    ctx.stroke()
+
+
+def plus(ctx: cairo.Context, cx: float, cy: float, size: float, color, alpha: float = 1.0, width: float = 2.4) -> None:
+    s = size
+    _setup(ctx, color, alpha, width)
+    ctx.move_to(cx - s * 0.45, cy)
+    ctx.line_to(cx + s * 0.45, cy)
+    ctx.move_to(cx, cy - s * 0.45)
+    ctx.line_to(cx, cy + s * 0.45)
+    ctx.stroke()
+
+
+def volume(ctx: cairo.Context, cx: float, cy: float, size: float, color, alpha: float = 1.0, muted: bool = False) -> None:
+    s = size
+    _setup(ctx, color, alpha, max(1.5, s * 0.06))
+    ctx.move_to(cx - s * 0.46, cy - s * 0.16)
+    ctx.line_to(cx - s * 0.20, cy - s * 0.16)
+    ctx.line_to(cx + s * 0.05, cy - s * 0.42)
+    ctx.line_to(cx + s * 0.05, cy + s * 0.42)
+    ctx.line_to(cx - s * 0.20, cy + s * 0.16)
+    ctx.line_to(cx - s * 0.46, cy + s * 0.16)
+    ctx.close_path()
+    ctx.fill()
+    if muted:
+        ctx.set_line_width(max(1.8, s * 0.09))
+        ctx.move_to(cx + s * 0.20, cy - s * 0.18)
+        ctx.line_to(cx + s * 0.48, cy + s * 0.18)
+        ctx.move_to(cx + s * 0.48, cy - s * 0.18)
+        ctx.line_to(cx + s * 0.20, cy + s * 0.18)
+        ctx.stroke()
+    else:
+        ctx.set_line_width(max(1.5, s * 0.065))
+        for radius in (0.20, 0.38):
+            ctx.new_sub_path()
+            ctx.arc(cx + s * 0.08, cy, s * radius, -0.85, 0.85)
+            ctx.stroke()

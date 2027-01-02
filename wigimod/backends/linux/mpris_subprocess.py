@@ -68,6 +68,8 @@ class MprisSubprocessProvider(MediaProvider):
                     art_url=str(d.get("art_url", "")),
                     updated_mono=float(d.get("updated_mono", time.monotonic()) or time.monotonic()),
                     can_control=bool(d.get("can_control", False)),
+                    volume=(max(0.0, min(1.0, float(d["volume"])))
+                            if d.get("volume") is not None else None),
                 )
                 with self._lock:
                     self._state = st

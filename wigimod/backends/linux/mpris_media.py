@@ -1,9 +1,10 @@
 """MPRIS2 now-playing provider (Firefox, Spotify, VLC, Rhythmbox, mpv, ...)."""
 from __future__ import annotations
 
+from dataclasses import replace
 import time
 
-from ...platforms.media import MediaProvider, MediaState
+from ...platforms.media import VOLUME_STEP, MediaProvider, MediaState
 
 try:  # PyGObject is present on Fedora Workstation desktops.
     import gi
@@ -41,6 +42,7 @@ class MprisMediaProvider(MediaProvider):
         self._current_bus: str | None = None
         self._last = MediaState()
         self._last_error = ""
+        self._mute_restore = 0.5
 
     def describe(self) -> str:
         return "linux-mpris"
@@ -99,6 +101,12 @@ class MprisMediaProvider(MediaProvider):
             player = bus_name[len(MPRIS_PREFIX):] if bus_name.startswith(MPRIS_PREFIX) else bus_name
         player = _clean_player_name(player)
         has_track = bool(title or artists or album)
+        volume = None
+        if props.get("Volume") is not None:
+            try:
+                volume = max(0.0, min(1.0, float(props.get("Volume"))))
+            except (TypeError, ValueError):
+                volume = None
         return MediaState(
             available=has_track,
             player=player,
@@ -111,6 +119,7 @@ class MprisMediaProvider(MediaProvider):
             art_url=str(meta.get("mpris:artUrl") or ""),
             updated_mono=time.monotonic(),
             can_control=bool(props.get("CanControl", True)),
+            volume=volume,
         )
 
     def read(self, now: float) -> MediaState:
@@ -142,6 +151,8 @@ class MprisMediaProvider(MediaProvider):
                 self._last = MediaState(available=False, updated_mono=time.monotonic())
                 return self._last
             self._current_bus = best_bus
+            if best.volume is not None and best.volume > 0.001:
+                self._mute_restore = best.volume
             self._last = best
             self._last_error = ""
             return best
@@ -150,15 +161,49 @@ class MprisMediaProvider(MediaProvider):
             # Session bus hiccup: keep the last known track, but mark it stale/not playing.
             return self._last
 
+    def _get_volume(self, bus_name: str) -> float | None:
+        if self._last.volume is not None:
+            return self._last.volume
+        try:
+            st = self._read_player(bus_name)
+            return st.volume if st is not None else None
+        except Exception:
+            return None
+
+    def _set_volume(self, bus_name: str, value: float) -> None:
+        vol = max(0.0, min(1.0, float(value)))
+        self._call(bus_name, MPRIS_PATH, "org.freedesktop.DBus.Properties", "Set",
+                   GLib.Variant("(ssv)", (PLAYER_IFACE, "Volume", GLib.Variant("d", vol))),
+                   "()", timeout=500)
+        self._last = replace(self._last, volume=vol)
+
+    def _control_volume(self, bus_name: str, action: str) -> None:
+        vol = self._get_volume(bus_name)
+        if vol is None:
+            return
+        if action == "volume_up":
+            self._set_volume(bus_name, min(1.0, vol + VOLUME_STEP))
+        elif action == "volume_down":
+            self._set_volume(bus_name, max(0.0, vol - VOLUME_STEP))
+        elif action == "mute":
+            if vol > 0.001:
+                self._mute_restore = vol
+                self._set_volume(bus_name, 0.0)
+            else:
+                self._set_volume(bus_name, self._mute_restore if self._mute_restore > 0.001 else 0.5)
+
     def control(self, action: str) -> None:
         bus_name = self._current_bus
         if not bus_name:
             return
-        methods = {"play_pause": "PlayPause", "next": "Next", "previous": "Previous", "play": "Play", "pause": "Pause"}
-        method = methods.get(action)
-        if not method:
-            return
         try:
+            if action in ("volume_up", "volume_down", "mute"):
+                self._control_volume(bus_name, action)
+                return
+            methods = {"play_pause": "PlayPause", "next": "Next", "previous": "Previous", "play": "Play", "pause": "Pause"}
+            method = methods.get(action)
+            if not method:
+                return
             self._call(bus_name, MPRIS_PATH, PLAYER_IFACE, method, None, "()", timeout=400)
         except Exception:
             pass

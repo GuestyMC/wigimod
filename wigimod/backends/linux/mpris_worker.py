@@ -20,7 +20,7 @@ def _emit(provider: MprisMediaProvider) -> None:
         "available": st.available, "player": st.player, "title": st.title, "artist": st.artist,
         "album": st.album, "playback_status": st.playback_status, "position_s": st.position_s,
         "length_s": st.length_s, "art_url": st.art_url, "updated_mono": st.updated_mono,
-        "can_control": st.can_control,
+        "can_control": st.can_control, "volume": st.volume,
     }
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
@@ -51,7 +51,8 @@ def main() -> int:
                     cmd = msg.get("cmd")
                     if cmd == "quit":
                         break
-                    if cmd in ("play_pause", "next", "previous", "play", "pause"):
+                    if cmd in ("play_pause", "next", "previous", "play", "pause",
+                               "volume_up", "volume_down", "mute"):
                         provider.control(cmd)
                         time.sleep(0.05)
                 except Exception:

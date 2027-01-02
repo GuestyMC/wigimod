@@ -986,6 +986,107 @@ def test_browser_home_blank_option_and_per_tab_history(tmp_path):
     assert not blank._keyboard_open
 
 
+def test_desktop_mirror_keyboard_opens_on_textfield_and_types():
+    from wigimod.core.engine import Engine, NullInput
+    load_fonts()
+    cfg = load_config(MAIN)
+    st = _state(cfg)
+
+    class FakeMirror:
+        width, height = 1016, 592
+        alive = True
+        ready = True
+        def __init__(self, *a, **k):
+            self.events = []
+            self.keys = []
+            self.text_event = True
+        def start(self): pass
+        def close(self): pass
+        def restart(self): pass
+        def latest(self): return 0, None
+        def cursor(self): return False, 0.0, 0.0
+        def take_textfield_event(self):
+            hit, self.text_event = self.text_event, False
+            return hit
+        def touch_down(self, nx, ny): self.events.append(("down", round(nx, 3), round(ny, 3)))
+        def touch_move(self, nx, ny): self.events.append(("move", round(nx, 3), round(ny, 3)))
+        def touch_up(self): self.events.append(("up",))
+        def key_char(self, ch): self.keys.append(("char", ch))
+        def key_special(self, name): self.keys.append(("special", name))
+
+    sources = []
+    def factory(w, h, fps):
+        s = FakeMirror(w, h, fps); sources.append(s); return s
+    eng = Engine(cfg, st, VirtualDisplay(), NullInput(), mirror_factory=factory)
+    mirror_idx = next(i for i, p in enumerate(cfg.pages) if p.kind == "mirror")
+    eng._show_dashboard(mirror_idx, 4)
+    view = eng.dash_views[mirror_idx]
+    src = sources[0]
+    eng._render_frame(1.0, set())
+    assert view.keyboard_open is True
+    # Tapping on-screen keys does not send remote desktop touches.
+    def tap_key(kid):
+        r = view.keyboard.key_rect(kid)
+        assert r is not None
+        cx, cy = r.x + r.w / 2, r.y + r.h / 2
+        t = 2.0 + len(src.keys) * 0.2
+        eng.input._offer(TouchSample("down", cx, cy, t)); eng._drain_input(t)
+        eng.input._offer(TouchSample("up", cx, cy, t + 0.05)); eng._drain_input(t + 0.05)
+    tap_key("a")
+    assert src.keys[-1] == ("char", "a")
+    tap_key("shift")
+    tap_key("b")
+    assert src.keys[-1] == ("char", "B")
+    tap_key("sym")
+    tap_key("1")
+    assert src.keys[-1] == ("char", "1")
+    tap_key("del")
+    assert src.keys[-1] == ("special", "backspace")
+    tap_key("enter")
+    assert src.keys[-1] == ("special", "enter")
+    assert src.events == []
+    # Tapping above the keyboard dismisses it and is swallowed, not sent to the desktop.
+    above_x, above_y = view.rect.x + 500, view.rect.y + 100
+    eng.input._offer(TouchSample("down", above_x, above_y, 5.0)); eng._drain_input(5.0)
+    eng.input._offer(TouchSample("up", above_x, above_y, 5.05)); eng._drain_input(5.05)
+    assert not view.keyboard_open and src.events == []
+
+
+def test_mirror_source_textfield_event_and_key_commands():
+    import io
+    from wigimod.backends.linux.mirror_source import MirrorSource
+    src = MirrorSource(1016, 592, 30)
+    class FakeProc:
+        stderr = io.BytesIO(b"WIGIMOD-TEXTFIELD 1\n")
+    src._stderr_reader(FakeProc())
+    assert src.take_textfield_event() is True
+    assert src.take_textfield_event() is False
+    class Stdin:
+        def __init__(self): self.writes = []
+        def write(self, data): self.writes.append(data)
+        def flush(self): pass
+    class FakeChild:
+        def __init__(self): self.stdin = Stdin()
+        def poll(self): return None
+    child = FakeChild()
+    src._proc = child
+    src.key_char("a")
+    src.key_special("enter")
+    payloads = [json.loads(b.decode().strip()) for b in child.stdin.writes]
+    assert payloads == [{"cmd": "key", "char": "a"}, {"cmd": "key", "key": "enter"}]
+
+
+def test_mirror_worker_keycode_mapping():
+    from wigimod.backends.linux.mirror_worker import char_to_keycode
+    assert char_to_keycode("a") == (30, False)
+    assert char_to_keycode("A") == (30, True)
+    assert char_to_keycode("1") == (2, False)
+    assert char_to_keycode("!") == (2, True)
+    assert char_to_keycode("?") == (53, True)
+    assert char_to_keycode(" ") == (57, False)
+    assert char_to_keycode("\n") is None
+
+
 def test_mirror_host_cursor_overlay_updates_without_new_frames():
     load_fonts()
     cfg = load_config(MAIN)
@@ -1367,6 +1468,11 @@ def test_browser_tapping_page_field_opens_keyboard_and_searches():
     view.on_sample(TouchSample("down", x, y, 3.0), 3.0)
     view.on_sample(TouchSample("up", x, y, 3.05), 3.05)
     assert view._keyboard_open and view._edit_text == "" and not view._edit_fresh
+    # A digitizer bounce/duplicate tap right after opening the field keyboard
+    # must not dismiss it again.
+    view.on_sample(TouchSample("down", x, y, 3.10), 3.10)
+    view.on_sample(TouchSample("up", x, y, 3.12), 3.12)
+    assert view._keyboard_open
     # Tapping the page again dismisses the keyboard.
     view.on_sample(TouchSample("down", x, y, 3.5), 3.5)
     view.on_sample(TouchSample("up", x, y, 3.55), 3.55)
