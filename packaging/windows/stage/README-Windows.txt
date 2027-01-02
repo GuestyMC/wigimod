@@ -42,7 +42,10 @@ Using the widget in WigiDash Manager
    Windows 8.1 Internet Explorer view at browser.home (blank browser.home
    opens a new-tab page with the on-screen keyboard); tapping a story in a
    News tile opens it in the same browser with sibling stories as tabs. The
-   browser has real per-tab Back/Forward history and Home.
+   browser has real per-tab Back/Forward history (disabled at the history
+   ends), Home returns to the WigiMod Start screen, tapping a detected webpage
+   text field opens the on-screen keyboard, and Cloudflare-style JS checks get
+   a normal Chrome user-agent/persistent profile with extra JS time.
 
 Control Panel and live reload
 -----------------------------

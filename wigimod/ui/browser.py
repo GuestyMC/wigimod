@@ -151,6 +151,7 @@ class BrowserView:
         self._last_activation: tuple[float, float, float, str] | None = None
         self._last_key_activation: tuple[float, float, float, str] | None = None
         self._input_grace_until: float = -1e9
+        self._content_tap_suppress_until: float = -1e9
 
         # Overlays / animation state.
         self._tabs_open = False
@@ -343,6 +344,22 @@ class BrowserView:
         self._open_keyboard(fresh=True)
 
     # -- keyboard state ----------------------------------------------------
+    def _hit_text_field(self, x: float, y: float) -> bool:
+        """True when (x, y) lands on a detected DOM text field in the webpage."""
+        c = self._content
+        if self._state.status != "ready" or not self._state.fields:
+            return False
+        if not c.contains(x, y):
+            return False
+        img_w = float(self._img_w or self._state.width or c.w)
+        scale = img_w / max(1.0, float(c.w))
+        px = (x - c.x) * scale
+        py = (y - c.y + self._scroll) * scale
+        for fx, fy, fw, fh in self._state.fields:
+            if fx - 6.0 <= px <= fx + fw + 6.0 and fy - 6.0 <= py <= fy + fh + 6.0:
+                return True
+        return False
+
     def _open_keyboard(self, fresh: bool = True, initial: str | None = None) -> None:
         self._edit_text = (self.url if self.url else "") if initial is None else str(initial)
         self._edit_fresh = bool(self._edit_text) and fresh
@@ -1296,6 +1313,9 @@ class BrowserView:
                 self._input_grace_until = max(self._input_grace_until, now + 0.10)
             return
         if target == "content":
+            if self._drag_moved:
+                # A scroll/drag release must never be mistaken for a field tap.
+                self._content_tap_suppress_until = max(self._content_tap_suppress_until, now + 0.22)
             self._dragging = False
             if dx > 70 and abs(dx) > abs(dy) * 1.5:
                 if self._allow_activation(now, sx, sy, "swipe_back"):
@@ -1310,9 +1330,9 @@ class BrowserView:
                     self.retry()
                 elif self._keyboard_open:
                     self._close_keyboard()
-                elif self._state.status == "ready":
-                    # Tapping a webpage field opens the on-screen keyboard for
-                    # search/address input (pages are rendered as screenshots).
+                elif (now >= self._content_tap_suppress_until
+                      and self._hit_text_field(sx, sy)):
+                    # Only actual DOM text fields open the on-screen keyboard.
                     self._open_keyboard(fresh=True, initial="")
             elif now - p["last_t"] > 0.12:
                 self._velocity = 0.0
@@ -1375,7 +1395,7 @@ class BrowserView:
                 self.retry()
             elif self._keyboard_open:
                 self._close_keyboard()
-            elif self._state.status == "ready":
+            elif self._hit_text_field(x, y):
                 self._open_keyboard(fresh=True, initial="")
             return None
         return None

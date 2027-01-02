@@ -290,6 +290,10 @@ def test_chromium_loader_decode_and_invalid_url(tmp_path):
     loader._store_disk_cache("https://example.com/x", 8, 6, data)
     cached = loader._load_disk_cache("https://example.com/x")
     assert cached is not None and cached.status == "ready" and cached.data == data
+    fields = ((12.5, 20.0, 200.0, 32.0),)
+    loader._store_disk_cache("https://example.com/y", 8, 6, data, fields)
+    cached = loader._load_disk_cache("https://example.com/y")
+    assert cached is not None and cached.fields == fields
     loader.close()
 
 
@@ -1211,7 +1215,8 @@ def test_browser_tapping_page_field_opens_keyboard_and_searches():
     url = "https://example.com/page"
     view = BrowserView(url, cfg, st, 41, loader)
     data = _image_bytes(1016, 900)
-    loader.complete(url, PageSnapshot(url, "ready", 1, 1016, 900, data))
+    loader.complete(url, PageSnapshot(url, "ready", 1, 1016, 900, data,
+                                      fields=((150, 150, 300, 44),)))
     surf, ctx = _ctx()
     view.frame(ctx, st, 1.0, set())
     view.frame(ctx, st, 1.6, set())
@@ -1222,7 +1227,15 @@ def test_browser_tapping_page_field_opens_keyboard_and_searches():
     view.on_sample(TouchSample("down", x, y - 40, 2.05), 2.05)
     view.on_sample(TouchSample("up", x, y - 40, 2.1), 2.1)
     assert not view._keyboard_open
-    # A clean tap on the webpage opens an empty on-screen keyboard.
+    # A bounce tap immediately after a scroll drag does not open the keyboard.
+    view.on_sample(TouchSample("down", x, y, 2.15), 2.15)
+    view.on_sample(TouchSample("up", x, y, 2.17), 2.17)
+    assert not view._keyboard_open
+    # A clean tap on a non-text area does nothing.
+    view.on_sample(TouchSample("down", x + 500, y + 200, 2.5), 2.5)
+    view.on_sample(TouchSample("up", x + 500, y + 200, 2.55), 2.55)
+    assert not view._keyboard_open
+    # A clean tap on the detected text field opens an empty on-screen keyboard.
     view.on_sample(TouchSample("down", x, y, 3.0), 3.0)
     view.on_sample(TouchSample("up", x, y, 3.05), 3.05)
     assert view._keyboard_open and view._edit_text == "" and not view._edit_fresh

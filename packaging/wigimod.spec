@@ -1,5 +1,5 @@
 Name:           wigimod
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Metro live-tile dashboard for G.SKILL WigiDash (Linux and Windows)
 License:        MIT AND OFL-1.1 AND GPL-3.0-or-later AND LGPL-2.1-or-later
@@ -79,5 +79,9 @@ gtk-update-icon-cache /usr/share/icons/hicolor >/dev/null 2>&1 || true
 %license %{_licensedir}/%{name}/THIRD_PARTY_NOTICES.md
 
 %changelog
+* Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.0.1-1
+- Browser Home/Back/Forward fixes, detected text-field keyboard,
+  Cloudflare-friendly headless Chromium profile/flags, tile text ellipsis,
+  Edge browser logo alignment and control-panel screenshot tile.
 * Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.0.0-1
 - Initial packaged build with GTK4 control panel and extra virtual monitor.

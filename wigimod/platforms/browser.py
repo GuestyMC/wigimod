@@ -15,6 +15,7 @@ class PageSnapshot:
     data: bytes = b""              # raw BGRx pixels (width*height*4), top-down
     error: str = ""
     from_cache: bool = False
+    fields: tuple[tuple[float, float, float, float], ...] = ()  # clickable text fields (x,y,w,h) in page pixels
 
 
 class PageLoader(ABC):

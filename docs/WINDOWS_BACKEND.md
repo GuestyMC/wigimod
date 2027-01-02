@@ -19,7 +19,7 @@ WigiDash Manager ── IWidgetObject/IWidgetInstance ──▶ WigiModWidget DL
 ## Install layout
 
 `packaging/windows/build_windows.sh` builds all pieces and
-`dist/WigiMod-Setup-1.0.0.exe` installs:
+`dist/WigiMod-Setup-1.0.1.exe` installs:
 
 ```
 %APPDATA%\G.SKILL\WigiDashManager\Widgets\7d2e2b7e-6f6e-4d1e-9f2a-3a6c1f0b9a11\
@@ -101,7 +101,11 @@ engine process, unsubscribe sensors and stop monitoring HWiNFO items.
   News story taps open the same view with sibling tabs. The on-device IE view
   has full per-tab browser Back/Forward history (disabled at the history
   ends), Home returns to the WigiMod Start screen, and tabs/keyboard support
-  works from Widget clicks; page scroll uses SwipeUp/SwipeDown.
+  works from Widget clicks; page scroll uses SwipeUp/SwipeDown. Tapping a
+  detected webpage text field opens the on-screen keyboard; non-field taps
+  and scroll drags do not. Chromium renders with a standard Chrome UA,
+  automation-control suppression, a persistent profile and a short
+  virtual-time budget for Cloudflare-style JS checks.
 
 - **Fonts/themes:** `load_fonts()` registers bundled Selawik faces process-wide
   with GDI `AddFontResourceExW(FR_PRIVATE)`; Cairo's Win32 backend resolves
@@ -168,7 +172,7 @@ packaging/windows/build_windows.sh
 It compiles `wigimod-gui.exe`, builds `7d2e...dll` against
 `WigiDashWidgetFrameworkStub/` (or pass `FRAMEWORK_DLL=...` to compile against
 the real Manager DLL), stages the CPython 3.12 embeddable engine and wheels,
-then builds `dist/WigiMod-Setup-1.0.0.exe`. The build copies the MIT
+then builds `dist/WigiMod-Setup-1.0.1.exe`. The build copies the MIT
 `LICENSE` and `THIRD_PARTY_NOTICES.md` into both the installer and the staged
 engine.
 

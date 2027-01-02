@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -20,10 +21,33 @@ import threading
 import time
 
 from ...platforms.browser import PageLoader, PageSnapshot
+from ...platforms.webpage_meta import extract_text_fields
 
 PAGE_W = 1016
 PAGE_H = 2400
 MAX_MEMORY_PAGES = 3
+_UA_CACHE: dict[str, str] = {}
+
+
+def _browser_user_agent(browser: str) -> str:
+    if browser in _UA_CACHE:
+        return _UA_CACHE[browser]
+    major = "120"
+    try:
+        proc = subprocess.run([browser, "--version"], capture_output=True, text=True, timeout=4)
+        m = re.search(r"(\d+)\.\d+\.\d+\.\d+", (proc.stdout or proc.stderr or ""))
+        if m:
+            major = m.group(1)
+    except Exception:
+        pass
+    if os.name == "nt":
+        ua = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36")
+    else:
+        ua = (f"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+              f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36")
+    _UA_CACHE[browser] = ua
+    return ua
 
 
 def _find_browser() -> str | None:
@@ -97,11 +121,13 @@ class ChromiumPageLoader(PageLoader):
         self._stop = False
         self._thread: threading.Thread | None = None
         self._mem_order: list[str] = []
-        self._profile_dir = Path(tempfile.gettempdir()) / f"wigimod-chrome-{os.getpid()}"
         if cache_dir is None:
             from ...core.paths import cache_dir as _cache_root
             cache_dir = _cache_root() / "pages"
         self.cache_dir = Path(cache_dir).expanduser()
+        # Persistent profile keeps Cloudflare/JS challenge clearance cookies
+        # across page loads and service restarts.
+        self._profile_dir = self.cache_dir.parent / "chromium-profile"
 
     # -- public API --------------------------------------------------------
     def request(self, url: str, *, force: bool = False) -> int:
@@ -141,10 +167,7 @@ class ChromiumPageLoader(PageLoader):
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
-        try:
-            shutil.rmtree(self._profile_dir, ignore_errors=True)
-        except Exception:
-            pass
+        # Keep the persistent Chromium profile (cookies/challenge clearance).
 
     # -- internals ---------------------------------------------------------
     def _ensure_thread_locked(self) -> None:
@@ -169,11 +192,19 @@ class ChromiumPageLoader(PageLoader):
             w, h = int(meta["w"]), int(meta["h"])
             if len(data) != w * h * 4:
                 return None
-            return PageSnapshot(url, "ready", 0, w, h, data, from_cache=True)
+            fields = []
+            for item in meta.get("fields") or []:
+                if isinstance(item, (list, tuple)) and len(item) == 4:
+                    try:
+                        fields.append(tuple(float(v) for v in item))
+                    except Exception:
+                        pass
+            return PageSnapshot(url, "ready", 0, w, h, data, from_cache=True,
+                                fields=tuple(fields))
         except Exception:
             return None
 
-    def _store_disk_cache(self, url: str, w: int, h: int, data: bytes) -> None:
+    def _store_disk_cache(self, url: str, w: int, h: int, data: bytes, fields=()) -> None:
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             key = self._cache_key(url)
@@ -182,6 +213,7 @@ class ChromiumPageLoader(PageLoader):
             tmp.replace(self.cache_dir / f"{key}.bgrx")
             (self.cache_dir / f"{key}.json").write_text(json.dumps({
                 "url": url, "w": w, "h": h, "ts": time.time(),
+                "fields": [[round(float(v), 1) for v in f] for f in fields],
             }))
         except Exception:
             pass
@@ -199,6 +231,11 @@ class ChromiumPageLoader(PageLoader):
                         s = self._states.get(old)
                         if s is not None and s.status == "ready":
                             self._states[old] = PageSnapshot(old, "idle", s.request_id)
+
+    def _is_cancelled(self, rid: int) -> bool:
+        with self._lock:
+            return (self._stop or self._current_id != rid or
+                    (self._pending is not None and self._pending[0] != rid))
 
     def _render(self, url: str, rid: int) -> None:
         if not self.browser:
@@ -224,6 +261,9 @@ class ChromiumPageLoader(PageLoader):
             "--hide-scrollbars", "--force-device-scale-factor=1",
             "--disable-extensions", "--no-first-run", "--disable-sync",
             "--disable-background-networking", "--metrics-recording-only",
+            "--disable-blink-features=AutomationControlled",
+            f"--user-agent={_browser_user_agent(self.browser)}",
+            "--virtual-time-budget=6000",
             f"--user-data-dir={self._profile_dir}",
             f"--window-size={self.width},{self.height}",
             f"--screenshot={png}", url,
@@ -254,8 +294,17 @@ class ChromiumPageLoader(PageLoader):
                 time.sleep(0.04)
             if png.exists() and png.stat().st_size > 100:
                 data, w, h = self._decode_png(png)
-                self._store_disk_cache(url, w, h, data)
-                self._publish(PageSnapshot(url, "ready", rid, w, h, data))
+                fields = extract_text_fields(
+                    self.browser, url, self.width, self.height,
+                    timeout=min(12.0, self.timeout), profile_dir=self._profile_dir,
+                    popen_kwargs=_popen_kwargs(), should_cancel=lambda: self._is_cancelled(rid),
+                    user_agent=_browser_user_agent(self.browser),
+                )
+                if fields is None or self._is_cancelled(rid):
+                    return
+                self._store_disk_cache(url, w, h, data, fields)
+                self._publish(PageSnapshot(url, "ready", rid, w, h, data,
+                                           fields=tuple(fields)))
             else:
                 self._publish(PageSnapshot(url, "error", rid, error=err_text or "Could not load the page"))
         except Exception as exc:
