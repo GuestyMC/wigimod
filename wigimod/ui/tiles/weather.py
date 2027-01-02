@@ -148,7 +148,7 @@ class WeatherTile(Tile):
             for i, h in enumerate(hourly):
                 cx = x + cw * (i + 0.5)
                 c = describe_symbol(h.symbol)
-                T.draw_text(ctx, cx, r.y + 215, hour_label(h.time_iso), "semibold", 10.5, ink, 0.80, align="center")
+                T.draw_text(ctx, cx, r.y + 215, hour_label(h.time_iso, bool(getattr(self.config, "hour12", False))), "semibold", 10.5, ink, 0.80, align="center")
                 draw_weather_symbol(ctx, cx, r.y + 232, 22, c.kind, ink, 0.92, c.night)
                 ts = temp_text(h.temp_c, units)
                 T.draw_text(ctx, cx, r.y + 252, ts, "bold", 15, ink, 0.98, align="center")
@@ -201,7 +201,7 @@ class WeatherTile(Tile):
             for i, h in enumerate(cols):
                 cx = rx0 + cw * (i + 0.5)
                 c = describe_symbol(h.symbol)
-                T.draw_text(ctx, cx, r.y + 58, hour_label(h.time_iso), "semibold", 10.5, ink, 0.78, align="center")
+                T.draw_text(ctx, cx, r.y + 58, hour_label(h.time_iso, bool(getattr(self.config, "hour12", False))), "semibold", 10.5, ink, 0.78, align="center")
                 draw_weather_symbol(ctx, cx, r.y + 96, 38, c.kind, ink, 0.92, c.night)
                 ts = temp_text(h.temp_c, units)
                 T.draw_text(ctx, cx, r.y + 136, ts, "bold", 19, ink, 0.98, align="center")

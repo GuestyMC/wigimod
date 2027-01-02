@@ -37,8 +37,13 @@ class ClockTile(Tile):
     def live_regions(self) -> list[Region]:
         return [Region(f"{self.spec.id}.sec", self.sec_rect, dynamic=True)]
 
+    def _hour12(self) -> bool:
+        if "hour12" in self.options:
+            return bool(self.options.get("hour12"))
+        return bool(getattr(self.config, "hour12", False))
+
     def _format_time(self, dt: datetime) -> str:
-        if self.options.get("hour12"):
+        if self._hour12():
             h = dt.hour % 12 or 12
             return f"{h}:{dt.minute:02d}"
         return f"{dt:%H:%M}"
@@ -55,7 +60,7 @@ class ClockTile(Tile):
         if header_key != self._last_header:
             self._last_header = header_key
             dirty.add(self.spec.id)
-        tile_header(ctx, self, day, "12H" if self.options.get("hour12") else "24H")
+        tile_header(ctx, self, day, "12H" if self._hour12() else "24H")
 
         # Time with classic live-tile slide/flip on minute change.
         time_str = self._format_time(dt)

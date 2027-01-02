@@ -359,19 +359,50 @@ def _make_art(key: str, w: float, h: float):
             g.add_color_stop_rgb(0.55, 0.08, 0.30, 0.48)
             g.add_color_stop_rgb(1.0, 0.12, 0.48, 0.64)
             ctx.set_source(g); ctx.paint()
-            # Film-strip / play glyph.
-            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.90)
-            ctx.set_line_width(max(2.0, min(w, h) * 0.016))
-            ctx.rectangle(w * 0.28, h * 0.22, w * 0.44, h * 0.38)
+            # Clean centred film-strip + play glyph.  Keep the strip compact
+            # and the sprocket holes inside the frame so the icon stays legible
+            # at both wide and 1x1 tile sizes.
+            cx_, cy_ = w * 0.50, h * 0.40
+            fw = min(w * 0.30, h * 1.05)
+            fh = fw * 0.62
+            x0, y0 = cx_ - fw / 2.0, cy_ - fh / 2.0
+            line = max(2.4, min(w, h) * 0.018)
+            # Film body outline.
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.94)
+            ctx.set_line_width(line)
+            ctx.set_line_join(cairo.LINE_JOIN_MITER)
+            ctx.rectangle(x0, y0, fw, fh)
             ctx.stroke()
-            _poly(ctx, [(w * 0.46, h * 0.30), (w * 0.60, h * 0.41), (w * 0.46, h * 0.52)],
-                  (1.0, 1.0, 1.0, 0.94))
-            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.55)
-            for i in range(4):
-                x = w * (0.30 + i * 0.10)
-                ctx.rectangle(x, h * 0.18, w * 0.05, h * 0.035)
-                ctx.rectangle(x, h * 0.605, w * 0.05, h * 0.035)
+            # Horizontal film divider rails.
+            rail = fh * 0.18
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.35)
+            ctx.set_line_width(max(1.3, line * 0.45))
+            ctx.move_to(x0 + line, y0 + rail)
+            ctx.line_to(x0 + fw - line, y0 + rail)
+            ctx.move_to(x0 + line, y0 + fh - rail)
+            ctx.line_to(x0 + fw - line, y0 + fh - rail)
+            ctx.stroke()
+            # Evenly spaced sprocket holes inside the top/bottom bands.
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.66)
+            holes = 5
+            hw = fw * 0.085
+            hh = max(2.2, fh * 0.055)
+            usable = fw - 2.0 * line - hw
+            for i in range(holes):
+                hx = x0 + line + (usable * (i + 0.5) / holes)
+                ctx.rectangle(hx - hw / 2.0, y0 + (rail - hh) / 2.0, hw, hh)
+                ctx.rectangle(hx - hw / 2.0, y0 + fh - rail + (rail - hh) / 2.0, hw, hh)
                 ctx.fill()
+            # Centred play triangle in the middle window.
+            ph = fh * 0.38
+            pw = ph * 0.90
+            px_ = cx_ - pw * 0.40
+            py_ = cy_ + fh * 0.005
+            ctx.set_source_rgba(1.0, 1.0, 1.0, 0.96)
+            ctx.move_to(px_ - pw * 0.15, py_ - ph / 2.0)
+            ctx.line_to(px_ + pw * 0.85, py_)
+            ctx.line_to(px_ - pw * 0.15, py_ + ph / 2.0)
+            ctx.close_path(); ctx.fill()
         elif key == "login":
             g = cairo.LinearGradient(0, 0, w, h)
             g.add_color_stop_rgb(0.0, 0.18, 0.22, 0.62)

@@ -2,7 +2,7 @@
 %global __os_install_post %{nil}
 
 Name:           wigimod
-Version:        1.2.0
+Version:        1.2.1
 Release:        1%{?dist}
 Summary:        Metro live-tile dashboard for G.SKILL WigiDash (Linux and Windows)
 License:        MIT AND OFL-1.1 AND GPL-3.0-or-later AND LGPL-2.1-or-later AND Apache-2.0 AND BSD-3-Clause AND Zlib
@@ -95,6 +95,11 @@ gtk-update-icon-cache /usr/share/icons/hicolor >/dev/null 2>&1 || true
 %license %{_licensedir}/%{name}/libjpeg-turbo8-copyright
 
 %changelog
+* Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.2.1-1
+- Fix the wide clock-tile date flip face (month/year overlap) and make global
+  12-hour clock settings consistent across all clock and weather faces.
+- Redesign the control panel videos tile icon with a clean centered film strip
+  and play glyph.
 * Fri Jan 01 2027 WigiMod <noreply@example.invalid> - 1.2.0-1
 - Add a desktop on-screen keyboard that opens when tapping text fields in the
   mirrored desktop (AT-SPI focus detection + portal keyboard injection).

@@ -267,7 +267,10 @@ def _compact_clock(ctx, tile, state, now, ink) -> None:
     x = r.x + TILE_PAD
     max_w = r.w - 2 * TILE_PAD
     sec = dt.second + dt.microsecond / 1e6
-    hour12 = bool(tile.options.get("hour12"))
+    if "hour12" in tile.options:
+        hour12 = bool(tile.options.get("hour12"))
+    else:
+        hour12 = bool(getattr(getattr(tile, "config", None), "hour12", False))
     time_str = (f"{dt.hour % 12 or 12}:{dt.minute:02d}") if hour12 else f"{dt:%H:%M}"
     if v == "small":
         tile_header(ctx, tile, days[dt.weekday()][:3], f"{dt.day} {mons[dt.month - 1]}")

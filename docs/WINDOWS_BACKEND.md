@@ -19,7 +19,7 @@ WigiDash Manager ── IWidgetObject/IWidgetInstance ──▶ WigiModWidget DL
 ## Install layout
 
 `packaging/windows/build_windows.sh` builds all pieces and
-`dist/WigiMod-Setup-1.2.0.exe` installs:
+`dist/WigiMod-Setup-1.2.1.exe` installs:
 
 ```
 %APPDATA%\G.SKILL\WigiDashManager\Widgets\7d2e2b7e-6f6e-4d1e-9f2a-3a6c1f0b9a11\
@@ -179,7 +179,7 @@ packaging/windows/build_windows.sh
 It compiles `wigimod-gui.exe`, builds `7d2e...dll` against
 `WigiDashWidgetFrameworkStub/` (or pass `FRAMEWORK_DLL=...` to compile against
 the real Manager DLL), stages the CPython 3.12 embeddable engine, wheels and Playwright WebKit,
-then builds `dist/WigiMod-Setup-1.2.0.exe`. The build copies the MIT
+then builds `dist/WigiMod-Setup-1.2.1.exe`. The build copies the MIT
 `LICENSE` and `THIRD_PARTY_NOTICES.md` into both the installer and the staged
 engine.
 

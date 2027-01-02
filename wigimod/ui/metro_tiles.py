@@ -818,7 +818,7 @@ def _draw_clock_face(ctx, tile, ink, state, now, alt):
             T.draw_text(ctx, rx, g["big_baseline"] - 8, str(dt.day), "light", 48.0, ink, 0.98,
                         tracking=-1.5)
             dw = _text_w(ctx, str(dt.day), "light", 48.0, -1.5)
-            T.draw_text(ctx, rx + dw + 10, g["big_baseline"] - 14, mons[dt.month - 1], "semibold",
+            T.draw_text(ctx, rx + dw + 10, g["big_baseline"] - 16, mons[dt.month - 1], "semibold",
                         18.0, ink, 0.86)
             T.draw_text(ctx, rx + dw + 10, g["big_baseline"] + 8, str(dt.year), "semibold",
                         17.0, ink, 0.74)
@@ -839,8 +839,10 @@ def _draw_clock_face(ctx, tile, ink, state, now, alt):
     if v == "wide":
         _draw_big(ctx, x, g["big_baseline"], str(dt.day), ink, g["big"], 120.0, tracking=-2.5)
         rx = x + w * 0.34
-        T.draw_text(ctx, rx, g["big_baseline"] - 34, mons[dt.month - 1], "semibold", 24.0, ink, 0.94)
-        T.draw_text(ctx, rx, g["big_baseline"], str(dt.year), "light", 44.0, ink, 0.96, tracking=-1.5)
+        # Keep month, year and the "local time" caption on separate baselines
+        # with clear gaps (the old layout overlapped month/year descenders).
+        T.draw_text(ctx, rx, g["big_baseline"] - 36, mons[dt.month - 1], "semibold", 22.0, ink, 0.94)
+        T.draw_text(ctx, rx, g["big_baseline"] + 12, str(dt.year), "light", 36.0, ink, 0.96, tracking=-1.5)
         T.draw_text(ctx, rx, g["sec1"], "local time", "semibold", SEC_PX, ink, 0.74)
         return
     _draw_big(ctx, x, g["big_baseline"], str(dt.day), ink, g["big"], w * 0.6, tracking=-2.0)
