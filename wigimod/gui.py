@@ -362,7 +362,7 @@ def _make_art(key: str, w: float, h: float):
             # Clean centred film-strip + play glyph.  Keep the strip compact
             # and the sprocket holes inside the frame so the icon stays legible
             # at both wide and 1x1 tile sizes.
-            cx_, cy_ = w * 0.50, h * 0.40
+            cx_, cy_ = w * 0.50, h * 0.50
             fw = min(w * 0.30, h * 1.05)
             fh = fw * 0.62
             x0, y0 = cx_ - fw / 2.0, cy_ - fh / 2.0
@@ -396,7 +396,7 @@ def _make_art(key: str, w: float, h: float):
             # Centred play triangle in the middle window.
             ph = fh * 0.38
             pw = ph * 0.90
-            px_ = cx_ - pw * 0.40
+            px_ = cx_ - pw * 0.35
             py_ = cy_ + fh * 0.005
             ctx.set_source_rgba(1.0, 1.0, 1.0, 0.96)
             ctx.move_to(px_ - pw * 0.15, py_ - ph / 2.0)
